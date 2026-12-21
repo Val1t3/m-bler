@@ -1,9 +1,9 @@
 import { FurnitureModelSchema } from './furniture-model'
 import { InstanceSchema } from './instance'
-import { OpeningSchema, isRoomSide } from './opening'
-import { RoomSchema, rectangleOutline, roomSize } from './room'
-import { SceneSchema, currentLayoutOf } from './scene'
-import { WallSchema } from './wall'
+import { OpeningSchema, isRoomSide, type Opening } from './opening'
+import { ROOM_LIMITS, RoomSchema, rectangleOutline, roomSize } from './room'
+import { SceneSchema, currentLayoutOf, type Scene } from './scene'
+import { WallSchema, type Wall } from './wall'
 
 const model = { id: 'm1', name: 'Sofa', category: 'seating', size: [210, 92, 80], color: '#6f97c4' }
 
@@ -79,6 +79,18 @@ describe('RoomSchema', () => {
     expect(roomSize(room)).toEqual({ length: 420, width: 360 })
   })
 
+  it.each([
+    ['a triangle', [[0, 0], [300, 0], [150, 200]]],
+    ['an offset rectangle', [[100, 100], [500, 100], [500, 400], [100, 400]]],
+    ['a counterclockwise rectangle', [[0, 0], [0, 300], [400, 300], [400, 0]]],
+    ['a side longer than the limit', rectangleOutline(ROOM_LIMITS.side.max + 1, 300)],
+    ['a side shorter than the limit', rectangleOutline(400, ROOM_LIMITS.side.min - 1)],
+  ])('rejects an outline that is %s', (_, outline) => {
+    const result = RoomSchema.safeParse({ id: 'r', name: 'R', outline, height: 250 })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0].path).toEqual(['outline'])
+  })
+
   it('rejects a ceiling lower than 150 cm', () => {
     expect(RoomSchema.safeParse({ id: 'r', name: 'R', outline: rectangleOutline(100, 100), height: 140 }).success).toBe(
       false,
@@ -87,6 +99,8 @@ describe('RoomSchema', () => {
 })
 
 describe('SceneSchema', () => {
+  const wall: Wall = { id: 'w1', type: 'full', a: [100, 0], b: [100, 200], thickness: 10, height: 110, bulge: 0 }
+  const opening: Opening = { id: 'o1', type: 'window', host: 'e0', position: 100, width: 100, height: 120, sill: 90 }
   const scene = {
     version: 1,
     room: { id: 'r', name: 'R', outline: rectangleOutline(300, 300), height: 250 },
@@ -100,6 +114,77 @@ describe('SceneSchema', () => {
 
   it('requires at least one layout', () => {
     expect(SceneSchema.safeParse({ ...scene, layouts: [] }).success).toBe(false)
+  })
+
+  it.each([
+    ['a repeated model id', (s: Scene) => s.models.push({ ...s.models[0] }), ['models', 1, 'id']],
+    ['a repeated layout id', (s: Scene) => s.layouts.push({ ...s.layouts[0] }), ['layouts', 2, 'id']],
+    [
+      'a repeated instance id in a layout',
+      (s: Scene) => s.layouts[1].instances.push({ ...s.layouts[1].instances[0] }),
+      ['layouts', 1, 'instances', 1, 'id'],
+    ],
+    [
+      'an instance of an unknown model',
+      (s: Scene) => (s.layouts[1].instances[0].modelId = 'missing'),
+      ['layouts', 1, 'instances', 0, 'modelId'],
+    ],
+    ['an unknown current layout', (s: Scene) => (s.currentLayout = 'missing'), ['currentLayout']],
+    [
+      'a repeated wall id',
+      (s: Scene) => s.room.walls.push({ ...wall }, { ...wall }),
+      ['room', 'walls', 1, 'id'],
+    ],
+    ['a wall named like a room side', (s: Scene) => s.room.walls.push({ ...wall, id: 'e2' }), ['room', 'walls', 0, 'id']],
+    [
+      'a repeated window id',
+      (s: Scene) => s.room.openings.push({ ...opening }, { ...opening }),
+      ['room', 'openings', 1, 'id'],
+    ],
+    [
+      'a window on an unknown wall',
+      (s: Scene) => s.room.openings.push({ ...opening, host: 'missing' }),
+      ['room', 'openings', 0, 'host'],
+    ],
+    [
+      'a window on a half wall',
+      (s: Scene) => {
+        s.room.walls.push({ ...wall, type: 'half' })
+        s.room.openings.push({ ...opening, host: wall.id })
+      },
+      ['room', 'openings', 0, 'host'],
+    ],
+    [
+      'a window past the end of its wall',
+      (s: Scene) => s.room.openings.push({ ...opening, position: 260 }),
+      ['room', 'openings', 0, 'position'],
+    ],
+    [
+      'a window before the start of its wall',
+      (s: Scene) => s.room.openings.push({ ...opening, position: 40 }),
+      ['room', 'openings', 0, 'position'],
+    ],
+    [
+      'a window wider than its interior wall',
+      (s: Scene) => {
+        s.room.walls.push({ ...wall })
+        s.room.openings.push({ ...opening, host: wall.id, width: 300 })
+      },
+      ['room', 'openings', 0, 'position'],
+    ],
+  ])('rejects %s', (_, mutate, path) => {
+    const parsed = SceneSchema.parse(scene)
+    mutate(parsed)
+    const result = SceneSchema.safeParse(parsed)
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map((i) => i.path)).toEqual([path])
+  })
+
+  it('accepts a window on a room side or on an interior full wall', () => {
+    const parsed = SceneSchema.parse(scene)
+    parsed.room.walls.push({ ...wall })
+    parsed.room.openings.push({ ...opening, host: 'e3' }, { ...opening, id: 'o2', host: wall.id })
+    expect(SceneSchema.safeParse(parsed).success).toBe(true)
   })
 
   it('finds the current layout, or falls back to the first one', () => {

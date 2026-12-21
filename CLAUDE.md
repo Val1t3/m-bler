@@ -96,7 +96,8 @@ src/
     catalog.ts        categories, furniture templates, createModel, demo scene
     import.ts         tolerant parsing of imported JSON (English values only), serialization
     geometry/         pure functions: math, furniture outlines (L-shaped corner sofa), SAT collisions
-                      and conflicts, snapping, room stats; wall and window geometry (planned)
+                      and conflicts, snapping, room stats, window placement in its host wall;
+                      wall geometry (planned)
   store/
     layout-store.ts   the scene (single source of truth) + actions, undo/redo history, persistence
     ui-store.ts       selection, active tool, view mode, grid size, catalog filters, panels (planned)

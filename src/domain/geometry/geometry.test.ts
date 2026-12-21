@@ -1,9 +1,12 @@
 import { anyOverlap, computeIssues, isOutsideRoom, isValidPlacement, polygonsOverlap } from './collision'
 import { corners, footprintArea, furnitureBox, lShapeOutline, lShapeRects, parts, seatDepthOf } from './furniture'
 import { boundingBox, clamp, distance, normalizeDegrees, round1, toWorld, type Point } from './math'
+import { fitOpening, hostLength, openingFits } from './openings'
 import { constrain45, snapInstance, snapPoint } from './snapping'
 import { floorArea, freeFloorArea, roomVolume, wallClearances } from './stats'
 import type { FurnitureModel } from '../furniture-model'
+import { rectangleOutline } from '../room'
+import type { Wall } from '../wall'
 
 const box = (size: [number, number, number], patch: Partial<FurnitureModel> = {}): FurnitureModel => ({
   id: 'm',
@@ -183,5 +186,52 @@ describe('stats', () => {
 
   it('measures the clearance to each wall', () => {
     expect(wallClearances({ x1: 10, y1: 20, x2: 110, y2: 70 }, room)).toEqual({ left: 10, right: 310, top: 20, bottom: 290 })
+  })
+})
+
+describe('window placement', () => {
+  const wall = (id: string, type: Wall['type'], a: Point, b: Point): Wall => ({
+    id,
+    type,
+    a,
+    b,
+    thickness: 10,
+    height: 110,
+    bulge: 0,
+  })
+  const room = {
+    outline: rectangleOutline(420, 300),
+    walls: [wall('w1', 'full', [0, 0], [300, 400]), wall('w2', 'half', [0, 0], [100, 0])],
+  }
+
+  it('measures the host wall: room sides along x and y, interior full walls end to end', () => {
+    expect(['e0', 'e1', 'e2', 'e3', 'w1'].map((host) => hostLength(room, host))).toEqual([420, 300, 420, 300, 500])
+  })
+
+  it('finds no host for a wall that is not full or does not exist', () => {
+    expect(hostLength(room, 'w2')).toBeUndefined()
+    expect(hostLength(room, 'missing')).toBeUndefined()
+  })
+
+  it('moves a window back inside its wall', () => {
+    expect(fitOpening({ position: 900, width: 120 }, 420)).toEqual({ position: 360, width: 120 })
+    expect(fitOpening({ position: -50, width: 100 }, 420)).toEqual({ position: 50, width: 100 })
+    expect(fitOpening({ position: 200, width: 100 }, 420)).toEqual({ position: 200, width: 100 })
+  })
+
+  it('narrows a window wider than its wall to the wall', () => {
+    expect(fitOpening({ position: 10, width: 1000 }, 200)).toEqual({ position: 100, width: 200 })
+  })
+
+  it('tells whether a window lies entirely within its wall', () => {
+    expect(openingFits({ position: 60, width: 120 }, 420)).toBe(true)
+    expect(openingFits({ position: 360, width: 120 }, 420)).toBe(true)
+    expect(openingFits({ position: 59, width: 120 }, 420)).toBe(false)
+    expect(openingFits({ position: 361, width: 120 }, 420)).toBe(false)
+  })
+
+  it('accepts a window fitted on a diagonal wall despite float error', () => {
+    const length = hostLength({ outline: room.outline, walls: [wall('d', 'full', [0, 0], [123.4, 56.7])] }, 'd') ?? 0
+    expect(openingFits(fitOpening({ position: 1e6, width: 37.3 }, length), length)).toBe(true)
   })
 })

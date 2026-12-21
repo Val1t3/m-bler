@@ -1,6 +1,7 @@
 import artifactExport from './__fixtures__/artifact-export.json'
 import { CATEGORIES, demoScene } from './catalog'
 import { parseScene, parseSceneJson, serializeScene } from './import'
+import { ROOM_LIMITS, rectangleOutline } from './room'
 
 describe('parseScene with a file exported by the prototype', () => {
   const result = parseScene(structuredClone(artifactExport))
@@ -28,11 +29,12 @@ describe('parseScene with a file exported by the prototype', () => {
     expect(scene.layouts[0].instances[2].rotation).toBe(0)
   })
 
-  it('maps window fields and clamps them, and drops broken walls and windows', () => {
+  it('maps window fields, fits them in their wall, and drops broken walls and windows', () => {
     expect(scene.room.walls.map((w) => w.id)).toEqual(['w1', 'w2', 'w3'])
+    // o2 is 5000 cm wide on the 200 cm wall w1: narrowed to the wall, then centered on it.
     expect(scene.room.openings).toEqual([
       { id: 'o1', type: 'window', host: 'e0', position: 210, width: 120, height: 130, sill: 90 },
-      { id: 'o2', type: 'window', host: 'w1', position: 60, width: 1000, height: 120, sill: 0 },
+      { id: 'o2', type: 'window', host: 'w1', position: 100, width: 200, height: 120, sill: 0 },
     ])
   })
 
@@ -84,6 +86,130 @@ describe('parseScene errors', () => {
     const result = parseScene(input)
     expect(result.ok).toBe(false)
     expect(!result.ok && result.error).toMatch(/^Invalid value at room\.height/)
+  })
+})
+
+describe('parseScene repairs references', () => {
+  const box = (id: string) => ({ id, name: id, size: [50, 50, 50] })
+  const base = () => ({
+    room: {
+      outline: [[0, 0], [400, 0], [400, 300], [0, 300]],
+      walls: [
+        { id: 'w1', type: 'full', a: [100, 0], b: [100, 200] },
+        { id: 'w2', type: 'half', a: [200, 0], b: [200, 200] },
+      ],
+      openings: [{ id: 'o1', host: 'e0', position: 100 }],
+    },
+    models: [box('m1'), box('m2')],
+    layouts: [{ id: 'l1', instances: [{ id: 'i1', modelId: 'm1', x: 10, y: 10 }] }],
+    currentLayout: 'l1',
+  })
+
+  function parse(input: unknown) {
+    const result = parseScene(input)
+    if (!result.ok) throw new Error(result.error)
+    return result.scene
+  }
+
+  it('gives a fresh id to a repeated instance id and keeps the first one', () => {
+    const input = base()
+    input.layouts[0].instances.push({ id: 'i1', modelId: 'm2', x: 0, y: 0 })
+    const [first, second] = parse(input).layouts[0].instances
+    expect(first).toMatchObject({ id: 'i1', modelId: 'm1' })
+    expect(second.modelId).toBe('m2')
+    expect(second.id).not.toBe('i1')
+  })
+
+  it('keeps the same instance id in two different layouts', () => {
+    const input = base()
+    input.layouts.push({ id: 'l2', instances: [{ id: 'i1', modelId: 'm1', x: 0, y: 0 }] })
+    expect(parse(input).layouts.map((l) => l.instances[0].id)).toEqual(['i1', 'i1'])
+  })
+
+  it('gives a fresh id to repeated model, layout, wall and window ids', () => {
+    const input = base()
+    input.models.push(box('m1'))
+    input.layouts.push({ id: 'l1', instances: [] })
+    input.room.walls.push({ id: 'w1', type: 'full', a: [0, 100], b: [100, 100] })
+    input.room.openings.push({ id: 'o1', host: 'e1', position: 50 })
+    const scene = parse(input)
+    const ids = (items: { id: string }[]) => new Set(items.map((x) => x.id)).size
+    expect(ids(scene.models)).toBe(3)
+    expect(ids(scene.layouts)).toBe(2)
+    expect(ids(scene.room.walls)).toBe(3)
+    expect(ids(scene.room.openings)).toBe(2)
+    expect(scene.models[0].id).toBe('m1')
+    expect(scene.currentLayout).toBe('l1')
+  })
+
+  it('renames a wall whose id is a room side', () => {
+    const input = base()
+    input.room.walls[0].id = 'e1'
+    expect(parse(input).room.walls[0].id).not.toBe('e1')
+  })
+
+  it('drops an instance of an unknown model', () => {
+    const input = base()
+    input.layouts[0].instances.push({ id: 'i2', modelId: 'deleted', x: 0, y: 0 })
+    expect(parse(input).layouts[0].instances.map((i) => i.id)).toEqual(['i1'])
+  })
+
+  it('falls back to the first layout when currentLayout names no layout', () => {
+    expect(parse({ ...base(), currentLayout: 'missing' }).currentLayout).toBe('l1')
+  })
+
+  it('drops a window on an unknown wall or on a wall that is not full', () => {
+    const input = base()
+    input.room.openings.push(
+      { id: 'o2', host: 'w1', position: 50 },
+      { id: 'o3', host: 'w2', position: 50 },
+      { id: 'o4', host: 'missing', position: 50 },
+    )
+    expect(parse(input).room.openings.map((o) => o.id)).toEqual(['o1', 'o2'])
+  })
+})
+
+describe('parseScene repairs the room outline and the windows', () => {
+  const input = (outline: unknown[], openings: unknown[] = []) => ({
+    room: { outline, openings, walls: [{ id: 'w1', type: 'full', a: [100, 50], b: [100, 60] }] },
+    models: [],
+    layouts: [{ id: 'l1', instances: [] }],
+  })
+
+  function parse(value: unknown) {
+    const result = parseScene(value)
+    if (!result.ok) throw new Error(result.error)
+    return result.scene
+  }
+
+  it('rebuilds a rectangle from 0,0 out of an offset or non-rectangular outline', () => {
+    expect(parse(input([[100, 100], [500, 100], [500, 400], [100, 400]])).room.outline).toEqual(rectangleOutline(500, 400))
+    expect(parse(input([[0, 0], [300, 0], [150, 200]])).room.outline).toEqual(rectangleOutline(300, 200))
+  })
+
+  it('clamps the sides of the room to ROOM_LIMITS', () => {
+    expect(parse(input([[0, 0], [5000, 0], [5000, 10], [0, 10]])).room.outline).toEqual(
+      rectangleOutline(ROOM_LIMITS.side.max, ROOM_LIMITS.side.min),
+    )
+    expect(parse(input(['x', 'y', 'z'])).room.outline).toEqual(rectangleOutline(ROOM_LIMITS.side.min, ROOM_LIMITS.side.min))
+  })
+
+  it('moves a window back inside its wall', () => {
+    const outline = rectangleOutline(420, 300)
+    const scene = parse(
+      input(outline, [
+        { id: 'o1', host: 'e0', position: 900, width: 120 },
+        { id: 'o2', host: 'e1', position: -50, width: 100 },
+      ]),
+    )
+    expect(scene.room.openings.map((o) => [o.position, o.width])).toEqual([
+      [360, 120],
+      [50, 100],
+    ])
+  })
+
+  it('drops a window on a wall shorter than the narrowest window', () => {
+    expect(parse(input(rectangleOutline(400, 300), [{ id: 'o1', host: 'w1', position: 5 }])).room.openings).toEqual([])
   })
 })
 

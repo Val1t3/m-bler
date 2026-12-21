@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+/** Narrowest window, in cm: a host wall shorter than this cannot hold one. */
+export const MIN_OPENING_WIDTH = 20
+
 /**
  * A window set in a wall. `host` is either a side of the room (`e0` top, `e1` right,
  * `e2` bottom, `e3` left) or the id of an interior full wall.
@@ -10,8 +13,9 @@ export const OpeningSchema = z.object({
   id: z.string().min(1),
   type: z.literal('window').default('window'),
   host: z.string().min(1),
+  // Bounded by the length of the host wall, which SceneSchema checks (see geometry/openings).
   position: z.number(),
-  width: z.number().min(20).max(1000).default(100),
+  width: z.number().min(MIN_OPENING_WIDTH).max(1000).default(100),
   height: z.number().min(20).max(600).default(120),
   sill: z.number().min(0).max(600).default(90),
 })

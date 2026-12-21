@@ -4,6 +4,9 @@ import { createId } from '@/lib/ids'
 import { CATEGORIES } from './catalog'
 import { CategorySchema, ShapeSchema, type Category } from './furniture-model'
 import { normalizeDegrees } from './geometry/math'
+import { fitOpening, hostLength } from './geometry/openings'
+import { MIN_OPENING_WIDTH, ROOM_SIDES } from './opening'
+import { ROOM_LIMITS, rectangleOutline, roomSize } from './room'
 import { HALF_WALL_HEIGHT, WallTypeSchema, type WallType } from './wall'
 import { SceneSchema, type Scene } from './scene'
 
@@ -13,7 +16,11 @@ export type ImportResult = { ok: true; scene: Scene } | { ok: false; error: stri
  * Imports are tolerant: they accept files exported by m-bler and the short field
  * names of the original prototype (`arm`, `side`, `pos`, `t`, `h`, `w`), coerce
  * numbers, fix colors and drop what cannot be repaired. Values are English only:
- * an unknown category becomes `other` and an unknown wall type `full`. The result
+ * an unknown category becomes `other` and an unknown wall type `full`. The outline
+ * becomes a rectangle from 0,0 with sides clamped to ROOM_LIMITS, and a window is
+ * narrowed and moved to fit in its host wall. References
+ * are repaired too: a repeated id gets a fresh one, and what points to nothing (an
+ * instance of an unknown model, a window on an unknown wall) is dropped. The result
  * is then validated by SceneSchema, so the store only ever holds a valid scene.
  */
 
@@ -47,7 +54,7 @@ function normalizeCategory(value: unknown): Category {
   return CategorySchema.safeParse(String(value ?? '')).data ?? 'other'
 }
 
-function normalizeModel(raw: Raw): Raw {
+function normalizeModel(raw: Raw) {
   const category = normalizeCategory(raw.category)
   const shape = ShapeSchema.safeParse(raw.shape).data ?? 'box'
   const side = raw.returnSide ?? raw.side
@@ -67,7 +74,7 @@ function normalizeModel(raw: Raw): Raw {
   }
 }
 
-function normalizeWall(raw: Raw): Raw | null {
+function normalizeWall(raw: Raw) {
   const a = point(raw.a)
   const b = point(raw.b)
   if (!a || !b) return null
@@ -83,17 +90,31 @@ function normalizeWall(raw: Raw): Raw | null {
   }
 }
 
-function normalizeOpening(raw: Raw): Raw | null {
+function normalizeOpening(raw: Raw) {
   if (typeof raw.host !== 'string') return null
   return {
     id: cleanId(raw.id, 'o'),
     type: 'window',
     host: raw.host.replace(/[^\w-]/g, ''),
     position: num(raw.position ?? raw.pos, 50),
-    width: clampNum(raw.width ?? raw.w, 100, 20, 1000),
+    width: clampNum(raw.width ?? raw.w, 100, MIN_OPENING_WIDTH, 1000),
     height: clampNum(raw.height ?? raw.h, 120, 20, 600),
     sill: clampNum(raw.sill, 90, 0, 600),
   }
+}
+
+/**
+ * Gives a fresh id to every id already seen, keeping the first occurrence.
+ * `reserved` ids are treated as already seen.
+ */
+function dedupeIds<T extends { id: string }>(items: T[], prefix: string, reserved: readonly string[] = []): T[] {
+  const seen = new Set(reserved)
+  return items.map((item) => {
+    let id = item.id
+    while (seen.has(id)) id = createId(prefix)
+    seen.add(id)
+    return id === item.id ? item : { ...item, id }
+  })
 }
 
 /** Normalizes then validates scene data, e.g. from an imported file or localStorage. */
@@ -115,33 +136,67 @@ export function parseScene(input: unknown): ImportResult {
     return { ok: false, error: 'A piece of furniture has no size [width, depth, height].' }
   }
   const room = input.room
-  const layouts = input.layouts.filter(isObject).map((l) => ({
-    id: cleanId(l.id, 'l'),
-    name: String(l.name ?? '').trim() || 'Layout',
-    instances: list(l.instances).filter(isObject).map((i) => ({
-      id: cleanId(i.id, 'i'),
-      modelId: cleanId(i.modelId, 'm'),
-      x: num(i.x, 0),
-      y: num(i.y, 0),
-      rotation: normalizeDegrees(num(i.rotation, 0)),
+  const normalizedModels = dedupeIds(models.map(normalizeModel), 'm')
+  const modelIds = new Set(normalizedModels.map((m) => m.id))
+  const layouts = dedupeIds(
+    input.layouts.filter(isObject).map((l) => ({
+      id: cleanId(l.id, 'l'),
+      name: String(l.name ?? '').trim() || 'Layout',
+      instances: list(l.instances).filter(isObject).map((i) => ({
+        id: cleanId(i.id, 'i'),
+        modelId: cleanId(i.modelId, 'm'),
+        x: num(i.x, 0),
+        y: num(i.y, 0),
+        rotation: normalizeDegrees(num(i.rotation, 0)),
+      })),
     })),
+    'l',
+  ).map((l) => ({
+    ...l,
+    // An instance of an unknown model cannot be drawn or selected: drop it.
+    instances: dedupeIds(
+      l.instances.filter((i) => modelIds.has(i.modelId)),
+      'i',
+    ),
   }))
+  // The room sides are reserved, so that a wall id never shadows e0–e3 as a window host.
+  const walls = dedupeIds(
+    list(room.walls)
+      .filter(isObject)
+      .map(normalizeWall)
+      .filter((w) => w !== null),
+    'w',
+    ROOM_SIDES,
+  )
+  // The geometry assumes a rectangle from 0,0: rebuild it from the farthest corner.
+  const farthest = roomSize({ outline: list(room.outline).map(point).filter((p) => p !== null) })
+  const { min, max } = ROOM_LIMITS.side
+  const outline = rectangleOutline(clampNum(farthest.length, min, min, max), clampNum(farthest.width, min, min, max))
+  const openings = dedupeIds(
+    list(room.openings)
+      .filter(isObject)
+      .map(normalizeOpening)
+      .filter((o) => o !== null),
+    'o',
+  ).flatMap((o) => {
+    const length = hostLength({ outline, walls }, o.host)
+    // An unknown host, or a wall too short for the narrowest window: drop it.
+    return length === undefined || length < MIN_OPENING_WIDTH ? [] : [fitOpening(o, length)]
+  })
+  const requestedLayout = typeof input.currentLayout === 'string' ? cleanId(input.currentLayout, 'l') : ''
   const candidate = {
     version: 1,
     room: {
       id: cleanId(room.id, 'r'),
       name: String(room.name ?? '').trim().slice(0, 60) || 'Room',
-      outline: list(room.outline).map(point).filter((p) => p !== null),
+      outline,
       height: num(room.height, 250) || 250,
-      walls: list(room.walls).filter(isObject).map(normalizeWall).filter((w) => w !== null),
-      openings: list(room.openings)
-        .filter(isObject)
-        .map(normalizeOpening)
-        .filter((o) => o !== null),
+      walls,
+      openings,
     },
-    models: models.map(normalizeModel),
+    models: normalizedModels,
     layouts,
-    currentLayout: typeof input.currentLayout === 'string' ? cleanId(input.currentLayout, 'l') : layouts[0].id,
+    currentLayout: layouts.some((l) => l.id === requestedLayout) ? requestedLayout : layouts[0].id,
   }
   const result = SceneSchema.safeParse(candidate)
   if (!result.success) return { ok: false, error: describeError(result.error) }
