@@ -53,21 +53,58 @@ Vite 8, React 19, TypeScript 7 (tsgo). TypeScript 7 no longer supports `baseUrl`
 
 ## Architecture
 
-Data flows one way: **zod schema → zustand store → views**.
+The app is a port of the "room planner" prototype (a single-file Claude artifact) into this stack. Data flows one way: **zod schema → zustand store → views**. The target layout below is built phase by phase: folders not created yet are marked *(planned)*.
 
-- `src/domain/`: business models as zod schemas. TS types are derived with `z.infer` and never written by hand. All external data (user input, imports, measurements) is validated with `.parse` when it enters the store.
-- `src/store/`: the zustand store is the **single source of truth** for the layout. The 2D and 3D views keep no local business state: they read the store through narrow selectors (`useLayoutStore((s) => s.x)`) and change it through its actions (for example Konva `onDragEnd` → `moveFurniture`).
-- `src/features/plan2d/`: top-down plan with Konva.
-- `src/features/view3d/`: R3F scene. It is loaded with `React.lazy` in `App.tsx` to keep three.js out of the initial bundle. Keep this split.
+```
+src/
+  domain/            zod schemas + pure business logic, no React
+    scene, room, furniture-model, instance, wall, opening   schemas, types from z.infer (planned)
+    catalog.ts        categories, furniture templates, demo scene          (planned)
+    import.ts         tolerant parsing of imported JSON                    (planned)
+    geometry/         pure functions: furniture outlines, SAT collisions, snapping,
+                      wall outlines (straight and curved), window placement, room stats (planned)
+  store/
+    layout-store.ts   the scene (single source of truth) + actions, undo/redo history, persistence
+    ui-store.ts       selection, active tool, view mode, grid size, catalog filters, panels (planned)
+    selectors.ts      derived data: current layout, conflicts, counters  (planned)
+  features/
+    shell/            AppShell (page grid), AppHeader, StatusBar, view and tool switches
+    catalog/          catalog tray, thumbnails, drag from the tray onto the plan   (planned)
+    plan2d/           Konva plan: viewport (pan/zoom/fit), layers, handles, gestures
+    view3d/           R3F scene, lazy-loaded; pure three.js geometry builders in geometry.ts
+    inspector/        properties panel for the room, a piece of furniture, a wall, a window (planned)
+    dialogs/          new room, furniture form, export/import, confirm  (planned)
+    keyboard/         pure keymap + shortcut hook                       (planned)
+  lib/                cn, ids, number formatting, color validation
+  components/ui/      shadcn components (do not edit by hand, not linted)
+```
+
+### Data model
+
+A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interior `walls`, `openings` such as windows), the furniture catalog `models` (name, category, shape `box | cylinder | angle`, size `[width, depth, height]`, color, link) and `layouts`, each a list of `instances` (`modelId`, `x`, `y`, `rotation`). Several instances can share one model: editing the model changes all of them. Only `currentLayout` is shown in the UI.
+
+### Rules
+
+- `src/domain/`: TS types are derived with `z.infer` and never written by hand. All external data (user input, imports, localStorage) is validated with zod when it enters the store.
+- **Business logic lives in `domain/geometry` as pure functions** (collisions, snapping, wall and window geometry). Konva and R3F components only draw the state and turn gestures into store actions. This is what makes the logic testable, since canvases do not run in jsdom.
+- `src/store/`: the layout store is the **single source of truth** for the scene. Views read it through narrow selectors (`useLayoutStore((s) => s.x)`) and change it through its actions. Update actions that validate user input return an error message (`string | undefined`) that the inspector shows.
+- History: one snapshot per discrete action. A drag calls `beginGesture()` on its first move, then updates without snapshots, so one drag is one undo step.
+- UI state that is not part of the scene (selection, tool, view mode `2d | both | 3d`, grid size, catalog filters, collapsed panels) goes into `ui-store`. The 2D viewport (pan/zoom) and the 3D camera are view state and stay local to their feature.
+- `src/features/view3d/` is loaded with `React.lazy` in `App.tsx` to keep three.js out of the initial bundle. Keep this split.
+- Theme: the peach / cream / teal palette is defined once in `src/index.css` as `light-dark()` tokens, mapped onto the shadcn variables plus app tokens (`--warm`, `--warn`, `--wall`, `--floor`, `--plan`, `--grid`). Konva cannot read CSS variables: read them with `getComputedStyle` in a hook. Fonts: Nunito (text) and Fredoka (headings, `font-display`), from `@fontsource`.
 
 ### Units and coordinate systems
 
 - The store uses **centimeters**, with rotation in **degrees**.
-- In 2D, Konva uses store values as-is: 1 px = 1 cm for now, with the y axis pointing down.
-- In 3D, **1 three.js unit = 1 m** (constant `CM = 0.01` in `View3D.tsx`). The 2D plan's `y` becomes the 3D `z`, the 3D `y` is height, and rotation is inverted around the Y axis. The store's `x/y` is the furniture's top-left corner in 2D, whereas 3D meshes are positioned by their center.
+- The store's `x/y` for a piece of furniture is its **center**; rotation turns around that center.
+- In 2D, Konva uses world coordinates in centimeters with the y axis pointing down; the viewport converts them to screen pixels.
+- In 3D, **1 three.js unit = 1 m** (constant `CM = 0.01`). The 2D plan's `y` becomes the 3D `z`, the 3D `y` is height, and rotation is inverted around the Y axis.
 
 ## Tests
 
 - Vitest runs in jsdom, with globals enabled (`describe`, `it`, `vi` without imports) and jest-dom loaded by `src/test/setup.ts`. Tests sit next to the code (`*.test.ts(x)` in `src/`).
-- **Konva and WebGL do not work in jsdom**: in unit tests, mock `Plan2D` and `View3D` with `vi.mock` (see `src/App.test.tsx`), and test the logic in the domain and the store. Canvas rendering is verified only with Playwright (`e2e/`).
+- Domain and store: Vitest, aiming for near-full coverage. DOM components (shell, catalog, inspector, dialogs): React Testing Library.
+- **Konva and WebGL do not work in jsdom**: in unit tests, mock `Plan2D` and `View3D` with `vi.mock` (see `src/App.test.tsx`). Canvas rendering and gestures are verified only with Playwright (`e2e/`).
+- In development, `src/main.tsx` exposes the stores on `window.__MBLER__` (`src/test-hooks.ts`). E2E tests read the state with `e2e/helpers/store.ts` and locate Konva nodes with `e2e/helpers/konva.ts` (through `window.Konva.stages`). Give Konva nodes an `id` or `name` (`furniture:<id>`, `handle:rotate`…) so tests can find them.
 - To reset the store between tests: `useLayoutStore.setState(initial, true)`, with `initial` captured before the tests.
+- Keep this Architecture section up to date when a phase adds a folder or a rule.
