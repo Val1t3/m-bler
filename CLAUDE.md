@@ -58,11 +58,12 @@ The app is a port of the "room planner" prototype (a single-file Claude artifact
 ```
 src/
   domain/            zod schemas + pure business logic, no React
-    scene, room, furniture-model, instance, wall, opening   schemas, types from z.infer (planned)
-    catalog.ts        categories, furniture templates, demo scene          (planned)
-    import.ts         tolerant parsing of imported JSON                    (planned)
-    geometry/         pure functions: furniture outlines, SAT collisions, snapping,
-                      wall outlines (straight and curved), window placement, room stats (planned)
+    scene, room, furniture-model, instance, wall, opening   schemas, types from z.infer
+    furniture.ts      legacy schema of the first skeleton, removed with the store rewrite (phase 2)
+    catalog.ts        categories, furniture templates, createModel, demo scene
+    import.ts         tolerant parsing of imported JSON (also reads the prototype's French export), serialization
+    geometry/         pure functions: math, furniture outlines (L-shaped corner sofa), SAT collisions
+                      and conflicts, snapping, room stats; wall and window geometry (planned)
   store/
     layout-store.ts   the scene (single source of truth) + actions, undo/redo history, persistence
     ui-store.ts       selection, active tool, view mode, grid size, catalog filters, panels (planned)
@@ -86,6 +87,7 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 ### Rules
 
 - `src/domain/`: TS types are derived with `z.infer` and never written by hand. All external data (user input, imports, localStorage) is validated with zod when it enters the store.
+- Scene data coming from outside (imported file, localStorage) goes through `parseScene` / `parseSceneJson` in `domain/import.ts`: they repair what they can, then validate with `SceneSchema`.
 - **Business logic lives in `domain/geometry` as pure functions** (collisions, snapping, wall and window geometry). Konva and R3F components only draw the state and turn gestures into store actions. This is what makes the logic testable, since canvases do not run in jsdom.
 - `src/store/`: the layout store is the **single source of truth** for the scene. Views read it through narrow selectors (`useLayoutStore((s) => s.x)`) and change it through its actions. Update actions that validate user input return an error message (`string | undefined`) that the inspector shows.
 - History: one snapshot per discrete action. A drag calls `beginGesture()` on its first move, then updates without snapshots, so one drag is one undo step.
