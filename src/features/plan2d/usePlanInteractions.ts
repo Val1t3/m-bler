@@ -1,8 +1,10 @@
 import type { KonvaEventObject, Node } from 'konva/lib/Node'
 import { useEffect, useRef, useState } from 'react'
-import { rotationStep, rotationTowards } from '@/domain/geometry/snapping'
+import { round1 } from '@/domain/geometry/math'
+import { rotationStep, rotationTowards, snapInstance } from '@/domain/geometry/snapping'
+import { roomSize } from '@/domain/room'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectInstance } from '@/store/selectors'
+import { selectInstance, selectPlacementPreview } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
 import { FURNITURE_ID_PREFIX, ROTATE_HANDLE } from './FurnitureShape'
 import type { Viewport } from './useViewport'
@@ -35,6 +37,8 @@ export interface PlanInteractions {
   handlers: { onPointerDown: PointerHandler; onPointerMove: PointerHandler; onPointerUp: PointerHandler; onPointerCancel: PointerHandler }
   /** For the canvas container: a pointer that lost its capture without a pointerup ends its gesture. */
   onLostPointerCapture: (e: { pointerId: number }) => void
+  /** For the canvas container: a piece dragged from the catalog no longer lands on the plan. */
+  onPointerLeave: () => void
   /** The gesture in progress, if any. */
   gesture: GestureKind | null
   cursor: string
@@ -59,11 +63,27 @@ function hoverOf(target: Node): Hover {
 const CURSORS: Record<GestureKind, string> = { pan: 'grabbing', move: 'grabbing', rotate: 'alias' }
 const HOVER_CURSORS: Record<NonNullable<Hover>, string> = { furniture: 'grab', handle: 'alias' }
 
+/** Aims a piece dragged from the catalog at the pointer (snapped unless Alt is held). False when no catalog drag is in progress. */
+function aimCatalogDrop(evt: PointerEvent, viewport: Viewport): boolean {
+  const ui = useUiStore.getState()
+  if (!ui.catalogDrag) return false
+  const layout = useLayoutStore.getState()
+  const model = selectPlacementPreview(ui.catalogDrag.source)(layout)
+  if (!model) return true
+  const p = viewport.clientToWorld(evt.clientX, evt.clientY)
+  const at = { x: round1(p.x), y: round1(p.y), rotation: 0 }
+  ui.setCatalogDropTarget(evt.altKey ? { x: at.x, y: at.y } : snapInstance(at, model, roomSize(layout.scene.room), ui.gridSize))
+  return true
+}
+
+const clearCatalogDrop = () => useUiStore.getState().setCatalogDropTarget(null)
+
 /**
  * Turns pointer gestures on the plan into store actions: click to select, drag a piece of
  * furniture to move it (snapped to the grid and the walls, Alt to place it freely), drag the
  * rotation handle to turn it (15° steps, 90° with Shift, 1° with Alt), drag the background
  * to pan. A drag is one undo step (beginGesture on the first move, endGesture on release).
+ * While a piece is dragged from the catalog, the pointer over the plan sets its drop target.
  */
 export function usePlanInteractions(viewport: Viewport): PlanInteractions {
   const gestureRef = useRef<Gesture | null>(null)
@@ -88,7 +108,14 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
 
   // Unmounted mid-drag (e.g. switching to the 3D view with another finger): close the undo step,
   // or the store would ignore undo and stop saving.
-  useEffect(() => () => finish(gestureRef.current?.pointerId ?? -1), [])
+  // A catalog drag must not drop onto a plan that is gone.
+  useEffect(
+    () => () => {
+      finish(gestureRef.current?.pointerId ?? -1)
+      clearCatalogDrop()
+    },
+    [],
+  )
 
   const onPointerDown: PointerHandler = (e) => {
     const { evt } = e
@@ -119,7 +146,7 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
     const { evt } = e
     const g = gestureRef.current
     if (!g) {
-      setHover(hoverOf(e.target))
+      if (!aimCatalogDrop(evt, viewport)) setHover(hoverOf(e.target))
       return
     }
     if (evt.pointerId !== g.pointerId) return
@@ -150,6 +177,7 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
   return {
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp },
     onLostPointerCapture: (e) => finish(e.pointerId),
+    onPointerLeave: clearCatalogDrop,
     gesture,
     cursor,
   }

@@ -1,3 +1,4 @@
+import { TEMPLATE_PREVIEWS } from '@/domain/catalog'
 import type { Scene } from '@/domain/scene'
 import {
   selectCanRedo,
@@ -11,6 +12,7 @@ import {
   selectIssues,
   selectModel,
   selectModels,
+  selectPlacementPreview,
   selectRoom,
   selectionExists,
 } from './selectors'
@@ -45,6 +47,14 @@ const scene: Scene = {
 const state = { scene }
 
 describe('selectors', () => {
+  it('previews what a placement source would put on the plan', () => {
+    expect(selectPlacementPreview({ modelId: 'box' })(state)).toBe(scene.models[0])
+    expect(selectPlacementPreview({ modelId: 'missing' })(state)).toBeUndefined()
+    expect(selectPlacementPreview({ template: 2 })(state)).toBe(TEMPLATE_PREVIEWS[2])
+    expect(selectPlacementPreview({ template: 99 })(state)).toBeUndefined()
+    expect(selectPlacementPreview(undefined)(state)).toBeUndefined()
+  })
+
   it('reads the room, the catalog and the current layout', () => {
     expect(selectRoom(state)).toBe(scene.room)
     expect(selectModels(state)).toBe(scene.models)

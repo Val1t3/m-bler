@@ -99,3 +99,20 @@ export function isValidPlacement(
 ): boolean {
   return !isOutsideRoom(bounds, room) && !others.some((o) => anyOverlap(candidate, o)) && !anyOverlap(candidate, obstacles)
 }
+
+/**
+ * True if a piece of furniture could stand at `placement` without any problem: inside the
+ * room, clear of the placed furniture and of the obstacles (for the drag ghost of the catalog).
+ */
+export function isFreeSpot(
+  placement: Pick<Instance, 'x' | 'y' | 'rotation'>,
+  model: Pick<FurnitureModel, 'size' | 'shape' | 'seatDepth' | 'returnSide'>,
+  { instances, models, room, obstacles = [] }: IssueInput,
+): boolean {
+  const byId = new Map(models.map((m) => [m.id, m]))
+  const others = instances.flatMap((i) => {
+    const m = byId.get(i.modelId)
+    return m ? [parts(i, m)] : []
+  })
+  return isValidPlacement(parts(placement, model), corners(placement, model), others, room, obstacles)
+}

@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
 import { Layer, Stage } from 'react-konva'
+import { isFreeSpot } from '@/domain/geometry/collision'
 import { furnitureBox } from '@/domain/geometry/furniture'
 import { roomSize } from '@/domain/room'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectInstances, selectIssues, selectModels, selectRoom } from '@/store/selectors'
+import { selectInstances, selectIssues, selectModels, selectPlacementPreview, selectRoom } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
 import { ClearanceLines } from './ClearanceLines'
+import { DropGhost } from './DropGhost'
 import { FurnitureShape } from './FurnitureShape'
 import { GridSizeSelect } from './GridSizeSelect'
 import { MiniToolbar } from './MiniToolbar'
@@ -29,10 +31,12 @@ export function Plan2D() {
   const selection = useUiStore((s) => s.selection)
   const gridSize = useUiStore((s) => s.gridSize)
   const fitRequest = useUiStore((s) => s.fitRequest)
+  const catalogDrag = useUiStore((s) => s.catalogDrag)
+  const dragged = useLayoutStore(selectPlacementPreview(catalogDrag?.source))
 
   const { length, width } = roomSize(room)
   const viewport = useViewport({ length, width }, fitRequest)
-  const { handlers, onLostPointerCapture, gesture, cursor } = usePlanInteractions(viewport)
+  const { handlers, onLostPointerCapture, onPointerLeave, gesture, cursor } = usePlanInteractions(viewport)
   const colors = usePlanColors()
   const { scale } = viewport.transform
   const fontSize = FONT_PX / scale
@@ -42,6 +46,14 @@ export function Plan2D() {
   const selected = instances.find((i) => i.id === selectedId)
   const selectedModel = selected && modelsById.get(selected.modelId)
   const selectedBox = selected && selectedModel && furnitureBox(selected, selectedModel)
+  const dropTarget = catalogDrag?.target
+  const ghost = useMemo(
+    () =>
+      dragged && dropTarget
+        ? { model: dragged, ...dropTarget, valid: isFreeSpot({ ...dropTarget, rotation: 0 }, dragged, { instances, models, room: { length, width } }) }
+        : undefined,
+    [dragged, dropTarget, instances, models, length, width],
+  )
   // The selected piece is drawn last, on top of the others.
   const ordered = selected ? [...instances.filter((i) => i !== selected), selected] : instances
 
@@ -55,6 +67,7 @@ export function Plan2D() {
         style={{ cursor }}
         onContextMenu={(e) => e.preventDefault()}
         onLostPointerCapture={onLostPointerCapture}
+        onPointerLeave={onPointerLeave}
       >
         <Stage
           width={viewport.size.width}
@@ -84,6 +97,7 @@ export function Plan2D() {
           </Layer>
           <Layer listening={false}>
             {selectedBox && <ClearanceLines box={selectedBox} room={{ length, width }} fontSize={fontSize} colors={colors} />}
+            {ghost && <DropGhost {...ghost} scale={scale} colors={colors} />}
           </Layer>
         </Stage>
       </div>

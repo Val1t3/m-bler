@@ -1,10 +1,11 @@
+import { TEMPLATE_PREVIEWS, type ModelPreview } from '@/domain/catalog'
 import type { FurnitureModel } from '@/domain/furniture-model'
 import { computeIssues, type Issue } from '@/domain/geometry/collision'
 import { freeFloorArea } from '@/domain/geometry/stats'
 import type { Instance } from '@/domain/instance'
 import { roomSize, type Room } from '@/domain/room'
 import { currentLayoutOf, type Layout, type Scene } from '@/domain/scene'
-import type { LayoutState } from './layout-store'
+import type { LayoutState, PlacementSource } from './layout-store'
 import type { Selection } from './ui-store'
 
 /*
@@ -45,6 +46,14 @@ export const selectModel =
   (id: string | undefined) =>
   (s: SceneState): FurnitureModel | undefined =>
     id === undefined ? undefined : s.scene.models.find((m) => m.id === id)
+
+/** What a placement source would put on the plan: the catalog model, or the template's preview. */
+export const selectPlacementPreview =
+  (source: PlacementSource | undefined) =>
+  (s: SceneState): ModelPreview | undefined => {
+    if (!source) return undefined
+    return 'template' in source ? TEMPLATE_PREVIEWS[source.template] : s.scene.models.find((m) => m.id === source.modelId)
+  }
 
 const issuesOf = memoizeLast((instances: readonly Instance[], models: readonly FurnitureModel[], room: Room) =>
   computeIssues({ instances, models, room: roomSize(room) }),

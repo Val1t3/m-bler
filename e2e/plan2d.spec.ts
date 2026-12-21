@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { clickWorld, dragBetween, konvaBodyFill, planScale, worldToPage } from './helpers/konva.ts'
+import { clickWorld, dragBetween, konvaBodyFill, pageToWorld, planScale, worldToPage } from './helpers/konva.ts'
 import { callLayout, readLayout, readUi } from './helpers/store.ts'
 
 interface PlacedInstance {
@@ -142,14 +142,17 @@ test('draws a piece of furniture in red while it overlaps another one', async ({
 
 test('zooms with the wheel around the cursor, and recenters', async ({ page }) => {
   const fitted = await planScale(page)
+  // A whole pixel near the room corner: the browser reports whole client coordinates for the wheel.
   const corner = await worldToPage(page, 420, 360)
-  await page.mouse.move(corner.x, corner.y)
+  const cursor = { x: Math.round(corner.x), y: Math.round(corner.y) }
+  const underCursor = await pageToWorld(page, cursor.x, cursor.y)
+  await page.mouse.move(cursor.x, cursor.y)
   await page.mouse.wheel(0, -400)
   await expect.poll(() => planScale(page)).toBeGreaterThan(fitted)
-  // The room corner stays under the cursor.
-  const after = await worldToPage(page, 420, 360)
-  expect(after.x).toBeCloseTo(corner.x, 0)
-  expect(after.y).toBeCloseTo(corner.y, 0)
+  // The point under the cursor stays there.
+  const after = await worldToPage(page, underCursor.x, underCursor.y)
+  expect(after.x).toBeCloseTo(cursor.x, 0)
+  expect(after.y).toBeCloseTo(cursor.y, 0)
 
   await page.getByRole('button', { name: 'Recenter' }).click()
   await expect.poll(() => planScale(page)).toBeCloseTo(fitted)

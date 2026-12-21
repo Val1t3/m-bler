@@ -67,6 +67,14 @@ export function templateDraft(index: number): FurnitureDraft | undefined {
   return t && { shape: 'box', color: CATEGORIES[t.category].color, link: '', ...t }
 }
 
+/** A model as shown before it exists in the catalog (a template): every field but the id. */
+export type ModelPreview = Omit<FurnitureModel, 'id'>
+
+const ModelPreviewSchema = FurnitureModelSchema.omit({ id: true })
+
+/** Every template with its defaults filled in, for the thumbnails and the drag ghost. */
+export const TEMPLATE_PREVIEWS: readonly ModelPreview[] = TEMPLATES.map((_, index) => ModelPreviewSchema.parse(templateDraft(index)))
+
 /** The sample living room loaded on first launch. */
 export function demoScene(): Scene {
   const [sofa, table, coffeeTable, chest, cornerSofa] = [2, 7, 8, 11, 3].map((i) => createModel(TEMPLATES[i]))

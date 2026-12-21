@@ -1,4 +1,4 @@
-import { CATEGORIES, NEW_FURNITURE_DRAFT, TEMPLATES, createModel, demoScene, templateDraft } from './catalog'
+import { CATEGORIES, NEW_FURNITURE_DRAFT, TEMPLATES, TEMPLATE_PREVIEWS, createModel, demoScene, templateDraft } from './catalog'
 import { CATEGORY_IDS } from './furniture-model'
 import { SceneSchema } from './scene'
 
@@ -35,6 +35,21 @@ describe('catalog', () => {
   it('gives the full draft of a template', () => {
     expect(templateDraft(8)).toMatchObject({ name: 'Round coffee table', shape: 'cylinder', color: CATEGORIES.table.color })
     expect(templateDraft(99)).toBeUndefined()
+  })
+
+  it('previews every template with its defaults filled in', () => {
+    expect(TEMPLATE_PREVIEWS).toHaveLength(TEMPLATES.length)
+    expect(TEMPLATE_PREVIEWS[0]).toEqual({
+      name: 'Bed 140',
+      category: 'sleeping',
+      shape: 'box',
+      size: [140, 200, 45],
+      seatDepth: 90,
+      returnSide: 'right',
+      color: CATEGORIES.sleeping.color,
+      link: '',
+    })
+    expect(TEMPLATE_PREVIEWS[3]).toMatchObject({ shape: 'angle', seatDepth: 95, returnSide: 'right' })
   })
 })
 

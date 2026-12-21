@@ -1,10 +1,11 @@
 import { memo } from 'react'
-import { Circle, Ellipse, Group, Line, Rect } from 'react-konva'
+import { Circle, Group, Line } from 'react-konva'
 import type { FurnitureModel } from '@/domain/furniture-model'
-import { frontEdges, furnitureBox, lShapeOutline } from '@/domain/geometry/furniture'
+import { frontEdges, furnitureBox } from '@/domain/geometry/furniture'
 import type { Instance } from '@/domain/instance'
 import { safeColor } from '@/lib/color'
 import { CenteredText } from './CenteredText'
+import { FurnitureBody } from './FurnitureBody'
 import { fitLabel } from './label'
 import type { PlanColors } from './usePlanColors'
 
@@ -37,7 +38,6 @@ export const FurnitureShape = memo(function FurnitureShape({ instance, model, se
     fill: conflict ? colors.destructive : safeColor(model.color),
     stroke: selected ? colors.primary : conflict ? colors.conflictOutline : colors.furnitureOutline,
     strokeWidth: selected ? 3 : conflict ? 2 : 1.2,
-    strokeScaleEnabled: false,
   }
   const box = furnitureBox(instance, model)
   const label = w * scale > MIN_LABEL_PX && d * scale > MIN_LABEL_PX ? fitLabel(model.name, (box.x2 - box.x1) * scale) : ''
@@ -45,13 +45,7 @@ export const FurnitureShape = memo(function FurnitureShape({ instance, model, se
 
   return (
     <Group id={FURNITURE_ID_PREFIX + instance.id} name="furniture" x={instance.x} y={instance.y} rotation={instance.rotation}>
-      {model.shape === 'cylinder' ? (
-        <Ellipse radiusX={w / 2} radiusY={d / 2} {...body} />
-      ) : model.shape === 'angle' ? (
-        <Line points={lShapeOutline(model).flat()} closed {...body} />
-      ) : (
-        <Rect x={-w / 2} y={-d / 2} width={w} height={d} cornerRadius={1.5} {...body} />
-      )}
+      <FurnitureBody model={model} {...body} />
       {/* The front edge sits 3 screen pixels inside the outline. */}
       {frontEdges(model, 3 / scale).map(([from, to]) => (
         <Line

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { CATEGORY_IDS, type Category } from '@/domain/furniture-model'
-import { useLayoutStore } from './layout-store'
+import { useLayoutStore, type PlacementSource } from './layout-store'
 import { selectionExists } from './selectors'
 
 /** localStorage key of the saved interface preferences (grid size, collapsed panels). */
@@ -33,6 +33,16 @@ export interface Selection {
   id: string
 }
 
+/**
+ * A piece of furniture dragged from the catalog tray onto the plan. It crosses two features,
+ * so it lives here: the tray starts and ends the drag, the plan sets the drop target.
+ */
+export interface CatalogDrag {
+  source: PlacementSource
+  /** Center of the piece if dropped now, in cm, already snapped; null while the pointer is off the plan. */
+  target: { x: number; y: number } | null
+}
+
 const isGridSize = (size: number): size is GridSize => (GRID_SIZES as readonly number[]).includes(size)
 
 /** The saved preferences, validated on load like any data from localStorage. */
@@ -53,6 +63,8 @@ interface UiState {
   catalogCategories: readonly Category[]
   /** Panels the user folded away. Persisted. */
   collapsedPanels: Readonly<Record<Panel, boolean>>
+  /** The catalog drag in progress, if any. */
+  catalogDrag: CatalogDrag | null
   /** Bumped by "Recenter": the plan (and later the 3D view) fit the room again when it changes. */
   fitRequest: number
 
@@ -68,6 +80,11 @@ interface UiState {
   showAllCategories: () => void
   togglePanel: (panel: Panel) => void
   requestFit: () => void
+  startCatalogDrag: (source: PlacementSource) => void
+  /** Ignored when no catalog drag is in progress. */
+  setCatalogDropTarget: (target: { x: number; y: number } | null) => void
+  /** Ends (or cancels) the catalog drag; the caller places the piece first if it was dropped. */
+  endCatalogDrag: () => void
 }
 
 export const useUiStore = create<UiState>()(
@@ -81,6 +98,7 @@ export const useUiStore = create<UiState>()(
       catalogQuery: '',
       catalogCategories: [],
       collapsedPanels: { inspector: false, catalog: false },
+      catalogDrag: null,
       fitRequest: 0,
 
       select: (selection) => set({ selection }),
@@ -101,6 +119,15 @@ export const useUiStore = create<UiState>()(
       showAllCategories: () => set({ catalogCategories: [] }),
       togglePanel: (panel) => set((s) => ({ collapsedPanels: { ...s.collapsedPanels, [panel]: !s.collapsedPanels[panel] } })),
       requestFit: () => set((s) => ({ fitRequest: s.fitRequest + 1 })),
+      startCatalogDrag: (source) => set({ catalogDrag: { source, target: null } }),
+      setCatalogDropTarget: (target) =>
+        set((s) => {
+          const current = s.catalogDrag?.target ?? null
+          // Same snapped point: keep the state, so the plan does not re-render on every pointer move.
+          if (!s.catalogDrag || (current?.x === target?.x && current?.y === target?.y)) return s
+          return { catalogDrag: { ...s.catalogDrag, target } }
+        }),
+      endCatalogDrag: () => set({ catalogDrag: null }),
     }),
     {
       name: UI_STORAGE_KEY,
