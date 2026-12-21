@@ -71,6 +71,17 @@ It reviews in two phases, first the code, then the architecture choices, and cit
 
 When a convention in this file changes, update the matching rule in `.claude/review/` in the same PR.
 
+### Automatic review after every code change
+
+Whenever Claude changes code in this repository, it runs the local `code-reviewer` subagent on its own changes before reporting the work as done, then fixes what is relevant:
+
+1. Once the change is written (and, when it touches source, tests or config, `bun run typecheck && bun run lint && bun run test` pass), call the Agent tool with `subagent_type: "code-reviewer"` on the current branch (committed and uncommitted changes against `main`), asking for the report in the user's language.
+2. Weigh each finding instead of applying it blindly. Fix every blocker and major that holds up, and the minors whose fix is small and in scope. When a finding is wrong or out of scope, don't apply it: say why.
+3. If the fixes were substantial (more than a few lines, or another file touched), run the reviewer once more on the result, giving it the findings already dismissed and why so it does not raise them again. Apply the relevant fixes from this second pass without running a third one, then list what is left.
+4. In the final message, summarize the review: findings fixed, findings dismissed with the reason, and pre-existing issues the reviewer pointed out.
+
+This applies to every code change, not only before a PR: source, tests, config, scripts, hooks, and the agent, skill and review-rule files under `.claude/` (they count as code even though they are Markdown). Changes limited to prose documentation (README, CLAUDE.md, `docs/`) are exempt. When a subagent writes the code, the main session runs the review once the subagent has handed back. Unlike `/review-pr`, whose skill only reports and leaves fixing to the caller, this loop is expected to apply the fixes.
+
 ## Stack
 
 Vite 8, React 19, TypeScript 7 (tsgo). TypeScript 7 no longer supports `baseUrl`: the `@/*` → `src/*` alias is set only through `paths`, and must be declared in `tsconfig.json`, `tsconfig.app.json` and `vite.config.ts`. Tailwind v4 through `@tailwindcss/vite` (no `tailwind.config`; the theme lives in `src/index.css`), shadcn (new-york style, Radix), zustand 5, zod 4, Konva through react-konva, three.js through @react-three/fiber and drei.

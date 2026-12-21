@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews an m-bler pull request or branch in two phases, first the code as written, then the architecture choices, against the project's rules in .claude/review/. Use it when the user asks for a code review of a branch, a PR number or the current diff. Read-only, it never edits files.
+description: Reviews an m-bler pull request or branch in two phases, first the code as written, then the architecture choices, against the project's rules in .claude/review/. Use it when the user asks for a code review of a branch, a PR number or the current diff, or right after Claude has changed code and must self-review it (see CLAUDE.md, "Automatic review after every code change"). Read-only, it never edits files.
 tools: Read, Grep, Glob, Bash
 skills:
   - typescript-vite
@@ -27,6 +27,8 @@ The caller gives you a target. Resolve it to a diff against `main`:
 | a PR number                  | `gh pr view <n> --json title,body,baseRefName,headRefName,files` and `gh pr diff <n>` |
 
 Also run `git log --oneline main..<head>` to see the commits, and read the PR description if there is one: it states the intent you are reviewing against.
+
+The caller may also list findings it already dismissed, with the reason. Don't raise them again unless the reason is wrong; if so, say why under "Questions".
 
 If the diff is empty, say so and stop.
 
