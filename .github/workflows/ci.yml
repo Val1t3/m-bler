@@ -94,7 +94,6 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
-      id-token: write
     steps:
       - name: Check the Claude credentials
         env:
@@ -121,6 +120,7 @@ jobs:
         id: review
         uses: anthropics/claude-code-action@v1
         with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
@@ -151,7 +151,7 @@ jobs:
           RESULT: ${{ steps.review.outputs.structured_output }}
         run: |
           if [ -z "$RESULT" ]; then
-            echo "::error::The review agent returned no verdict."
+            echo "::error::The review agent returned no verdict: the action was skipped or failed, see the \"Run the review agent\" step."
             exit 1
           fi
           verdict=$(echo "$RESULT" | jq -r '.verdict')
