@@ -63,6 +63,7 @@ A local review agent checks every branch before it becomes a PR. Run it in Claud
 It reviews in two phases, first the code, then the architecture choices, and cites rule ids in its findings.
 
 - `.claude/agents/code-reviewer.md`: the agent (read-only: it never edits, commits or posts).
+- `.claude/hooks/reviewer-readonly-guard.mjs`: a `PreToolUse` hook declared in the agent's frontmatter, so it applies only to that agent. It blocks Bash commands that write files, change git history (`git add`, `commit`, `push`, `reset`, `checkout`…) or act on a PR (`gh pr create`, `comment`, `review`, `merge`…). Project subagent hooks run only once the folder is trusted in Claude Code.
 - `.claude/review/code-rules.md`: code and good-practice rules (ids `C-*`).
 - `.claude/review/architecture-rules.md`: architecture rules (ids `A-*`).
 - `.claude/skills/typescript-vite/`: TypeScript 7 and Vite 8 expertise, preloaded into the agent.
