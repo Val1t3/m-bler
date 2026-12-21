@@ -1,6 +1,7 @@
 import { Scan } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
+import { CatalogTray } from '@/features/catalog/CatalogTray'
 import { useKeyboardShortcuts } from '@/features/keyboard/useKeyboardShortcuts'
 import { Plan2D } from '@/features/plan2d/Plan2D'
 import { AppHeader } from '@/features/shell/AppHeader'
@@ -48,7 +49,7 @@ function App() {
       }
       inspector={<h2 className="text-[15px] text-muted-foreground">Properties</h2>}
       status={null}
-      catalog={<h2 className="ml-2 text-[21px]">Catalog</h2>}
+      catalog={<CatalogTray />}
     />
   )
 }

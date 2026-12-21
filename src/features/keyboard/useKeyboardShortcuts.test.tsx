@@ -58,9 +58,12 @@ describe('useKeyboardShortcuts', () => {
     expect(instance(id)?.x).toBe(212)
   })
 
-  it('goes back to the select tool, then clears the selection, with Escape', () => {
+  it('cancels a catalog drag, goes back to the select tool, then clears the selection, with Escape', () => {
     const { id } = table()
     useUiStore.setState({ tool: 'wall', selection: { kind: 'furniture', id } })
+    useUiStore.getState().startCatalogDrag({ template: 0 })
+    key('Escape')
+    expect(useUiStore.getState()).toMatchObject({ catalogDrag: null, tool: 'wall', selection: { id } })
     key('Escape')
     expect(useUiStore.getState()).toMatchObject({ tool: 'select', selection: { id } })
     key('Escape')

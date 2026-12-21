@@ -108,6 +108,12 @@
     h3 {
         @apply font-display font-semibold;
     }
+    /* While a piece of furniture is dragged from the catalog (see useCatalogDrag). */
+    body[data-catalog-drag],
+    body[data-catalog-drag] * {
+        cursor: grabbing !important;
+        user-select: none;
+    }
     :focus-visible {
         outline: 3px solid var(--ring);
         outline-offset: 2px;

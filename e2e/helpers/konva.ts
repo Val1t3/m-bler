@@ -25,6 +25,11 @@ export async function konvaBox(page: Page, selector: string): Promise<Box> {
   return box
 }
 
+/** Number of Konva nodes matching a selector on the first stage (0 when none). */
+export async function konvaCount(page: Page, selector: string): Promise<number> {
+  return page.evaluate((sel) => (window as unknown as { Konva?: KonvaGlobal }).Konva?.stages[0]?.find(sel).length ?? 0, selector)
+}
+
 /** Center of a Konva node in page coordinates. */
 export async function konvaCenter(page: Page, selector: string): Promise<{ x: number; y: number }> {
   const b = await konvaBox(page, selector)
@@ -40,6 +45,19 @@ export async function worldToPage(page: Page, x: number, y: number): Promise<{ x
       const p = stage.getAbsoluteTransform().point({ x: wx, y: wy })
       const origin = stage.container().getBoundingClientRect()
       return { x: origin.left + p.x, y: origin.top + p.y }
+    },
+    [x, y],
+  )
+}
+
+/** World point (cm) of the plan under a page point, through the inverse of the stage's viewport transform. */
+export async function pageToWorld(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  return page.evaluate(
+    ([px, py]) => {
+      const stage = (window as unknown as { Konva?: KonvaGlobal }).Konva?.stages[0]
+      if (!stage) throw new Error('No Konva stage on the page')
+      const origin = stage.container().getBoundingClientRect()
+      return stage.getAbsoluteTransform().copy().invert().point({ x: px - origin.left, y: py - origin.top })
     },
     [x, y],
   )
@@ -90,10 +108,17 @@ export async function dragBetween(
 interface KonvaGlobal {
   stages: Array<{
     findOne: (selector: string) => KonvaNode | undefined
+    find: (selector: string) => KonvaNode[]
     container: () => HTMLElement
     scaleX: () => number
-    getAbsoluteTransform: () => { point: (p: { x: number; y: number }) => { x: number; y: number } }
+    getAbsoluteTransform: () => KonvaTransform
   }>
+}
+
+interface KonvaTransform {
+  point: (p: { x: number; y: number }) => { x: number; y: number }
+  copy: () => KonvaTransform
+  invert: () => KonvaTransform
 }
 
 interface KonvaNode {

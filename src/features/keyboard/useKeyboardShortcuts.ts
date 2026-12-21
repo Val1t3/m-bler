@@ -21,7 +21,8 @@ function run(command: Command): void {
     case 'redo':
       return layout.redo()
     case 'escape':
-      // First back to the select tool, then a second Escape clears the selection.
+      // First cancels a drag from the catalog, then goes back to the select tool, then clears the selection.
+      if (ui.catalogDrag) return ui.endCatalogDrag()
       return ui.tool === 'select' ? ui.select(null) : ui.setTool('select')
     case 'duplicate': {
       const copy = id && layout.duplicateInstance(id)

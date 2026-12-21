@@ -1,4 +1,4 @@
-import { anyOverlap, computeIssues, isOutsideRoom, isValidPlacement, polygonsOverlap } from './collision'
+import { anyOverlap, computeIssues, isFreeSpot, isOutsideRoom, isValidPlacement, polygonsOverlap } from './collision'
 import { corners, footprintArea, frontEdges, furnitureBox, lShapeOutline, lShapeRects, parts, seatDepthOf } from './furniture'
 import { boundingBox, clamp, distance, normalizeDegrees, round1, toWorld, type Point } from './math'
 import { fitOpening, hostLength, openingFits } from './openings'
@@ -162,6 +162,23 @@ describe('collisions', () => {
     expect(isValidPlacement([ghost], ghost, [[square(120, 120, 50)]], room)).toBe(false)
     expect(isValidPlacement([ghost], ghost, [], room, [square(140, 100, 20)])).toBe(false)
     expect(isValidPlacement([square(280, 0, 50)], square(280, 0, 50), [], room)).toBe(false)
+  })
+
+  it('finds a free spot among the placed furniture', () => {
+    const m = box([100, 50, 80])
+    const scene = {
+      room: { length: 300, width: 300 },
+      models: [m],
+      instances: [
+        { id: 'a', modelId: 'm', x: 50, y: 25, rotation: 0 },
+        { id: 'orphan', modelId: 'missing', x: 200, y: 200, rotation: 0 },
+      ],
+    }
+    expect(isFreeSpot({ x: 200, y: 200, rotation: 0 }, m, scene)).toBe(true)
+    expect(isFreeSpot({ x: 80, y: 40, rotation: 0 }, m, scene)).toBe(false)
+    // Turned a quarter, the 100 cm side no longer fits between the top wall and y = 40.
+    expect(isFreeSpot({ x: 200, y: 40, rotation: 90 }, m, scene)).toBe(false)
+    expect(isFreeSpot({ x: 200, y: 200, rotation: 0 }, m, { ...scene, obstacles: [square(240, 190, 20)] })).toBe(false)
   })
 })
 

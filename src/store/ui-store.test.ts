@@ -36,6 +36,21 @@ describe('useUiStore', () => {
     expect(localStorage.getItem(UI_STORAGE_KEY)).not.toContain('fitRequest')
   })
 
+  it('tracks a catalog drag and its drop target, without saving it', () => {
+    ui().setCatalogDropTarget({ x: 1, y: 2 })
+    expect(ui().catalogDrag).toBeNull()
+    ui().startCatalogDrag({ template: 3 })
+    expect(ui().catalogDrag).toEqual({ source: { template: 3 }, target: null })
+    ui().setCatalogDropTarget({ x: 120, y: 80 })
+    expect(ui().catalogDrag?.target).toEqual({ x: 120, y: 80 })
+    const drag = ui().catalogDrag
+    ui().setCatalogDropTarget({ x: 120, y: 80 })
+    expect(ui().catalogDrag).toBe(drag)
+    expect(localStorage.getItem(UI_STORAGE_KEY)).not.toContain('catalogDrag')
+    ui().endCatalogDrag()
+    expect(ui().catalogDrag).toBeNull()
+  })
+
   it('filters the catalog by tab, text and categories', () => {
     ui().setCatalogTab('templates')
     ui().setCatalogQuery('bed')
