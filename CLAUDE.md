@@ -111,16 +111,18 @@ src/
   store/
     layout-store.ts   the scene (single source of truth) + actions, undo/redo history, persistence
     history.ts        pure undo/redo stacks (50 steps), used by the layout store
-    ui-store.ts       selection, active tool, view mode, grid size, catalog filters, panels
+    ui-store.ts       selection, active tool, view mode, grid size, catalog filters, panels, fit requests
     selectors.ts      derived data: current layout, conflicts, counters (memoized)
   features/
     shell/            AppShell (page grid), AppHeader, StatusBar, view and tool switches
     catalog/          catalog tray, thumbnails, drag from the tray onto the plan   (planned)
-    plan2d/           Konva plan: viewport (pan/zoom/fit), layers, handles, gestures
+    plan2d/           Konva plan: viewport.ts (pure world ↔ screen math, fit, zoom, pan) + useViewport,
+                      RoomLayer and GridPattern, FurnitureShape (rotation handle), ClearanceLines,
+                      usePlanInteractions (select, move, rotate, pan), MiniToolbar, GridSizeSelect
     view3d/           R3F scene, lazy-loaded; pure three.js geometry builders in geometry.ts
     inspector/        properties panel for the room, a piece of furniture, a wall, a window (planned)
     dialogs/          new room, furniture form, export/import, confirm  (planned)
-    keyboard/         pure keymap + shortcut hook                       (planned)
+    keyboard/         keymap.ts (pure: key press → command) + useKeyboardShortcuts (runs it on the stores)
   lib/                cn, ids, number formatting, color validation
   components/ui/      shadcn components (do not edit by hand, not linted)
 ```
@@ -139,9 +141,10 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - Form input has its own zod schemas with user-facing messages (`FurnitureDraftSchema`, `RoomDraftSchema`); the store actions validate with them.
 - History: one snapshot per discrete action. A drag calls `beginGesture()` on its first move, then updates without snapshots, and `endGesture()` when it ends, so one drag is one undo step. The history is not persisted.
 - Persistence: zustand `persist` saves only the scene (key `mobler-scene-v1`) and, in `ui-store`, the grid size and the collapsed panels (key `mobler-ui-v1`). On load the scene goes through `parseScene`, and the demo scene stays if it cannot be repaired.
-- UI state that is not part of the scene (selection, tool, view mode `2d | both | 3d`, grid size, catalog filters, collapsed panels) goes into `ui-store`. The 2D viewport (pan/zoom) and the 3D camera are view state and stay local to their feature.
+- UI state that is not part of the scene (selection, tool, view mode `2d | both | 3d`, grid size, catalog filters, collapsed panels) goes into `ui-store`. The 2D viewport (pan/zoom) and the 3D camera are view state and stay local to their feature; "Recenter" reaches them through the `fitRequest` counter of `ui-store`.
+- The plan's Konva stage carries the viewport transform (scale and offset), so every shape is drawn in world centimeters; only `plan2d/viewport.ts` converts to screen pixels. Gestures go through `usePlanInteractions`, with one undo step per drag (`beginGesture` on the first move). Keyboard shortcuts go through the pure keymap in `features/keyboard/keymap.ts`, never through `keydown` listeners in components.
 - `src/features/view3d/` is loaded with `React.lazy` in `App.tsx` to keep three.js out of the initial bundle. Keep this split.
-- Theme: the peach / cream / teal palette is defined once in `src/index.css` as `light-dark()` tokens, mapped onto the shadcn variables plus app tokens (`--warm`, `--warn`, `--wall`, `--floor`, `--plan`, `--grid`). Konva cannot read CSS variables: read them with `getComputedStyle` in a hook. Fonts: Nunito (text) and Fredoka (headings, `font-display`), from `@fontsource`.
+- Theme: the peach / cream / teal palette is defined once in `src/index.css` as `light-dark()` tokens, mapped onto the shadcn variables plus app tokens (`--warm`, `--warn`, `--wall`, `--floor`, `--plan`, `--grid`; `--furniture-*` and `--conflict-outline` stay the same in both schemes, since they sit over the color the user picked). Konva cannot read CSS variables: read them with `getComputedStyle` in a hook. Fonts: Nunito (text) and Fredoka (headings, `font-display`), from `@fontsource`.
 
 ### Units and coordinate systems
 

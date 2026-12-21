@@ -1,7 +1,7 @@
 import type { FurnitureModel } from '../furniture-model'
 import type { Instance } from '../instance'
 import { furnitureBox } from './furniture'
-import { distance, round1, type Point } from './math'
+import { distance, normalizeDegrees, round1, type Point } from './math'
 
 /** Distance under which furniture sticks to a wall of the room, in cm. */
 export const WALL_SNAP_DISTANCE = 8
@@ -58,4 +58,19 @@ export function constrain45(origin: Point, p: Point, grid: number): Point {
   const angle = Math.round(Math.atan2(p[1] - origin[1], p[0] - origin[0]) / step) * step
   const length = Math.round(distance(origin, p) / grid) * grid
   return [round1(origin[0] + Math.cos(angle) * length), round1(origin[1] + Math.sin(angle) * length)]
+}
+
+/** Rotation step of the handle in degrees: 15° by default, 90° with Shift, 1° with Alt. */
+export function rotationStep({ shift = false, alt = false }: { shift?: boolean; alt?: boolean }): number {
+  if (shift) return 90
+  return alt ? 1 : 15
+}
+
+/**
+ * Rotation in degrees that turns a piece of furniture centered on `center` so its back
+ * (local -y, where the rotation handle sits) points at `pointer`, rounded to `step`.
+ */
+export function rotationTowards(center: { x: number; y: number }, pointer: Point, step: number): number {
+  const degrees = (Math.atan2(pointer[1] - center.y, pointer[0] - center.x) * 180) / Math.PI + 90
+  return normalizeDegrees(Math.round(degrees / step) * step)
 }

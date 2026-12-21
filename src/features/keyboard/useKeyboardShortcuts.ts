@@ -1,0 +1,62 @@
+import { useEffect } from 'react'
+import { useLayoutStore } from '@/store/layout-store'
+import { selectInstance } from '@/store/selectors'
+import { useUiStore } from '@/store/ui-store'
+import { resolveShortcut, type Command } from './keymap'
+
+/** Keys typed in a form field or a dialog belong to it, not to the plan. */
+function isTypingOrInDialog(target: EventTarget | null): boolean {
+  if (document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return true
+  return target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null)
+}
+
+/** Runs a command against the stores. */
+function run(command: Command): void {
+  const layout = useLayoutStore.getState()
+  const ui = useUiStore.getState()
+  const id = ui.selection?.kind === 'furniture' ? ui.selection.id : undefined
+  switch (command.type) {
+    case 'undo':
+      return layout.undo()
+    case 'redo':
+      return layout.redo()
+    case 'escape':
+      // First back to the select tool, then a second Escape clears the selection.
+      return ui.tool === 'select' ? ui.select(null) : ui.setTool('select')
+    case 'duplicate': {
+      const copy = id && layout.duplicateInstance(id)
+      if (copy) ui.select({ kind: 'furniture', id: copy })
+      return
+    }
+    case 'remove':
+      return id ? layout.removeInstance(id) : undefined
+    case 'rotate':
+      return id ? layout.rotateInstance(id, command.degrees) : undefined
+    case 'nudge': {
+      const instance = selectInstance(id)(layout)
+      const step = command.large ? ui.gridSize : 1
+      if (instance) layout.moveInstance(instance.id, instance.x + command.dx * step, instance.y + command.dy * step)
+      return
+    }
+    default: {
+      const unknown: never = command
+      return unknown
+    }
+  }
+}
+
+/** Listens to the keyboard shortcuts of the plan (see resolveShortcut) on the whole page. */
+export function useKeyboardShortcuts(): void {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isTypingOrInDialog(e.target)) return
+      const selection = useUiStore.getState().selection
+      const command = resolveShortcut(e, { furnitureSelected: selection?.kind === 'furniture' })
+      if (!command) return
+      e.preventDefault()
+      run(command)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
+}

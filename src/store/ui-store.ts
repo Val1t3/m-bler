@@ -53,6 +53,8 @@ interface UiState {
   catalogCategories: readonly Category[]
   /** Panels the user folded away. Persisted. */
   collapsedPanels: Readonly<Record<Panel, boolean>>
+  /** Bumped by "Recenter": the plan (and later the 3D view) fit the room again when it changes. */
+  fitRequest: number
 
   select: (selection: Selection | null) => void
   setTool: (tool: Tool) => void
@@ -65,6 +67,7 @@ interface UiState {
   toggleCategory: (category: Category) => void
   showAllCategories: () => void
   togglePanel: (panel: Panel) => void
+  requestFit: () => void
 }
 
 export const useUiStore = create<UiState>()(
@@ -78,6 +81,7 @@ export const useUiStore = create<UiState>()(
       catalogQuery: '',
       catalogCategories: [],
       collapsedPanels: { inspector: false, catalog: false },
+      fitRequest: 0,
 
       select: (selection) => set({ selection }),
       setTool: (tool) => set({ tool }),
@@ -96,6 +100,7 @@ export const useUiStore = create<UiState>()(
         }),
       showAllCategories: () => set({ catalogCategories: [] }),
       togglePanel: (panel) => set((s) => ({ collapsedPanels: { ...s.collapsedPanels, [panel]: !s.collapsedPanels[panel] } })),
+      requestFit: () => set((s) => ({ fitRequest: s.fitRequest + 1 })),
     }),
     {
       name: UI_STORAGE_KEY,

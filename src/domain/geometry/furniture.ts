@@ -47,6 +47,26 @@ export function lShapeOutline(model: Footprint): Point[] {
   return points.map(([x, y]) => [x * f, y])
 }
 
+/**
+ * The front edge in local coordinates (centered, before rotation), as segments drawn
+ * `inset` cm inside the outline and 4 cm short of its ends: the side of the depth axis for
+ * a box, the inner corner of the L (seat front and return front) for a corner sofa, none
+ * for a cylinder, which has no front.
+ */
+export function frontEdges(model: Footprint, inset: number): [Point, Point][] {
+  const [w, d] = model.size
+  if (model.shape === 'cylinder') return []
+  if (model.shape === 'box') return [[[-w / 2 + 4, d / 2 - inset], [w / 2 - 4, d / 2 - inset]]]
+  const a = seatDepthOf(model)
+  const f = model.returnSide === 'left' ? -1 : 1
+  const y = -d / 2 + a - inset
+  const x = f * (w / 2 - a + inset)
+  return [
+    [[f * (-w / 2 + 4), y], [x, y]],
+    [[x, y], [x, d / 2 - 4]],
+  ]
+}
+
 /** The four corners of the furniture's bounding rectangle, in plan coordinates. */
 export function corners(instance: Placement, model: Pick<FurnitureModel, 'size'>): Polygon {
   const [w, d] = model.size
