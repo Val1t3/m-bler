@@ -33,3 +33,4 @@ playwright/.cache
 # Local tooling
 .claude/worktrees/
 .playwright-mcp/
+.claude/settings.local.json

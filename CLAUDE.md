@@ -46,6 +46,30 @@ First Playwright run on a machine: `bunx playwright install chromium`.
   ```
 
   If any of them fails, fix it before opening the PR. Do not open it with failing checks.
+- Then run `/review-pr` (see "Code review" below) and fix every blocker before opening the PR.
+
+## Code review
+
+A local review agent checks every branch before it becomes a PR. Run it in Claude Code:
+
+```bash
+/review-pr               # current branch against main (committed and uncommitted changes)
+/review-pr 12            # an open PR, by number
+/review-pr feat/walls    # another branch
+/review-pr 12 --comment  # offer to post the report on the PR (asks for confirmation)
+/review-pr --nits        # also report nits
+```
+
+It reviews in two phases, first the code, then the architecture choices, and cites rule ids in its findings.
+
+- `.claude/agents/code-reviewer.md`: the agent (read-only: it never edits, commits or posts).
+- `.claude/hooks/reviewer-readonly-guard.mjs`: a `PreToolUse` hook declared in the agent's frontmatter, so it applies only to that agent. It blocks Bash commands that write files, change git history (`git add`, `commit`, `push`, `reset`, `checkout`…) or act on a PR (`gh pr create`, `comment`, `review`, `merge`…). Project subagent hooks run only once the folder is trusted in Claude Code.
+- `.claude/review/code-rules.md`: code and good-practice rules (ids `C-*`).
+- `.claude/review/architecture-rules.md`: architecture rules (ids `A-*`).
+- `.claude/skills/typescript-vite/`: TypeScript 7 and Vite 8 expertise, preloaded into the agent.
+- `.claude/skills/review-pr/`: the `/review-pr` command.
+
+When a convention in this file changes, update the matching rule in `.claude/review/` in the same PR.
 
 ## Stack
 
