@@ -18,7 +18,7 @@ function renderShell(inspectorCollapsed?: boolean) {
 describe('AppShell', () => {
   it('places each slot in its own landmark', () => {
     renderShell()
-    expect(within(screen.getByRole('banner')).getByRole('heading', { name: /^m-bler\s?· Living room$/ })).toBeInTheDocument()
+    expect(within(screen.getByRole('banner')).getByRole('heading', { name: /^mobler\s?· Living room$/ })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Workspace' })).getByText('stage content')).toBeInTheDocument()
     expect(within(screen.getByRole('complementary', { name: 'Properties' })).getByText('inspector content')).toBeInTheDocument()
     expect(within(screen.getByRole('contentinfo', { name: 'Status' })).getByText('status content')).toBeInTheDocument()
@@ -38,7 +38,7 @@ describe('AppShell', () => {
 describe('AppHeader', () => {
   it('shows only the app name when there is no room', () => {
     render(<AppHeader />)
-    expect(screen.getByRole('heading', { name: 'm-bler' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'mobler' })).toBeInTheDocument()
   })
 
   it('renders the action slots', () => {

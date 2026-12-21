@@ -7,7 +7,7 @@ test('renders the app shell, the 2D plan (Konva) then the 3D view (three.js)', a
   page.on('pageerror', (e) => errors.push(e.message))
 
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'm-bler' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'mobler' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Workspace' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Catalog' })).toBeVisible()

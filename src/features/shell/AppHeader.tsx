@@ -17,7 +17,7 @@ export function AppHeader({ roomName, primaryActions, secondaryActions }: AppHea
           <Sofa className="size-5" aria-hidden="true" />
         </span>
         <h1 className="mr-2 ml-1 text-[21px] leading-none whitespace-nowrap">
-          m-bler{roomName ? <span className="font-medium text-muted-foreground">{` · ${roomName}`}</span> : null}
+          mobler{roomName ? <span className="font-medium text-muted-foreground">{` · ${roomName}`}</span> : null}
         </h1>
         {primaryActions}
       </div>

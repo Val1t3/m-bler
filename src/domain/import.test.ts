@@ -38,7 +38,7 @@ describe('parseScene with a file exported by the prototype', () => {
     ])
   })
 
-  it('drops the prototype fields m-bler does not use', () => {
+  it('drops the prototype fields mobler does not use', () => {
     expect(scene.models[0]).not.toHaveProperty('photo')
     expect(scene.models[0]).not.toHaveProperty('arm')
   })

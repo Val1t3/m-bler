@@ -13,7 +13,7 @@ import { SceneSchema, type Scene } from './scene'
 export type ImportResult = { ok: true; scene: Scene } | { ok: false; error: string }
 
 /*
- * Imports are tolerant: they accept files exported by m-bler and the short field
+ * Imports are tolerant: they accept files exported by mobler and the short field
  * names of the original prototype (`arm`, `side`, `pos`, `t`, `h`, `w`), coerce
  * numbers, fix colors and drop what cannot be repaired. Values are English only:
  * an unknown category becomes `other` and an unknown wall type `full`. The outline
