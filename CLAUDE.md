@@ -87,7 +87,7 @@ src/
     scene, room, furniture-model, instance, wall, opening   schemas, types from z.infer
     furniture.ts      legacy schema of the first skeleton, removed with the store rewrite (phase 2)
     catalog.ts        categories, furniture templates, createModel, demo scene
-    import.ts         tolerant parsing of imported JSON (also reads the prototype's French export), serialization
+    import.ts         tolerant parsing of imported JSON (English values only), serialization
     geometry/         pure functions: math, furniture outlines (L-shaped corner sofa), SAT collisions
                       and conflicts, snapping, room stats; wall and window geometry (planned)
   store/

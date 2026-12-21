@@ -2,34 +2,27 @@ import { z } from 'zod'
 import { safeColor } from '@/lib/color'
 import { createId } from '@/lib/ids'
 import { CATEGORIES } from './catalog'
-import { CATEGORY_IDS, SHAPES, type Category } from './furniture-model'
+import { CategorySchema, ShapeSchema, type Category } from './furniture-model'
 import { normalizeDegrees } from './geometry/math'
-import { WALL_TYPES, HALF_WALL_HEIGHT, type WallType } from './wall'
+import { HALF_WALL_HEIGHT, WallTypeSchema, type WallType } from './wall'
 import { SceneSchema, type Scene } from './scene'
 
 export type ImportResult = { ok: true; scene: Scene } | { ok: false; error: string }
 
 /*
- * Imports are tolerant: they accept files exported by m-bler and by the original
- * prototype (French keys and values: `plein`, `assise`, `arm`, `side: 'g'`, `pos`…),
- * coerce numbers, fix colors and drop what cannot be repaired. The result is then
- * validated by SceneSchema, so the store only ever holds a valid scene.
+ * Imports are tolerant: they accept files exported by m-bler and the short field
+ * names of the original prototype (`arm`, `side`, `pos`, `t`, `h`, `w`), coerce
+ * numbers, fix colors and drop what cannot be repaired. Values are English only:
+ * an unknown category becomes `other` and an unknown wall type `full`. The result
+ * is then validated by SceneSchema, so the store only ever holds a valid scene.
  */
-
-const LEGACY_CATEGORIES: Record<string, Category> = {
-  assise: 'seating',
-  couchage: 'sleeping',
-  rangement: 'storage',
-  table: 'table',
-  deco: 'decor',
-  autre: 'other',
-}
-
-const LEGACY_WALL_TYPES: Record<string, WallType> = { plein: 'full', demi: 'half', arrondi: 'curved' }
 
 type Raw = Record<string, unknown>
 
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The value if it is an array, else an empty array. */
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
 /** A finite number from a number or numeric string, else the fallback. */
 function num(value: unknown, fallback: number): number {
@@ -51,25 +44,25 @@ const point = (v: unknown): [number, number] | null =>
   Array.isArray(v) && v.length >= 2 ? [num(v[0], 0), num(v[1], 0)] : null
 
 function normalizeCategory(value: unknown): Category {
-  const s = String(value ?? '')
-  if ((CATEGORY_IDS as readonly string[]).includes(s)) return s as Category
-  return LEGACY_CATEGORIES[s] ?? 'other'
+  return CategorySchema.safeParse(String(value ?? '')).data ?? 'other'
 }
 
 function normalizeModel(raw: Raw): Raw {
   const category = normalizeCategory(raw.category)
-  const shape = (SHAPES as readonly string[]).includes(String(raw.shape)) ? raw.shape : 'box'
+  const shape = ShapeSchema.safeParse(raw.shape).data ?? 'box'
   const side = raw.returnSide ?? raw.side
   return {
     id: cleanId(raw.id, 'm'),
     name: String(raw.name ?? '').trim() || 'Furniture',
     category,
     shape,
-    size: (raw.size as unknown[]).slice(0, 3).map((v) => num(v, 0)),
+    // parseScene rejects a missing size with a clear message; if one slipped through,
+    // the empty array fails SceneSchema instead of throwing here.
+    size: list(raw.size).slice(0, 3).map((v) => num(v, 0)),
     seatDepth: num(raw.seatDepth ?? raw.arm, 90),
-    returnSide: side === 'left' || side === 'g' ? 'left' : 'right',
+    returnSide: side === 'left' ? 'left' : 'right',
     // An invalid color falls back to the category color rather than to gray.
-    color: safeColor(raw.color as string) === raw.color ? raw.color : CATEGORIES[category].color,
+    color: typeof raw.color === 'string' && safeColor(raw.color) === raw.color ? raw.color : CATEGORIES[category].color,
     link: typeof raw.link === 'string' ? raw.link : '',
   }
 }
@@ -78,8 +71,7 @@ function normalizeWall(raw: Raw): Raw | null {
   const a = point(raw.a)
   const b = point(raw.b)
   if (!a || !b) return null
-  const t = String(raw.type ?? '')
-  const type = (WALL_TYPES as readonly string[]).includes(t) ? t : (LEGACY_WALL_TYPES[t] ?? 'full')
+  const type: WallType = WallTypeSchema.safeParse(raw.type).data ?? 'full'
   return {
     id: cleanId(raw.id, 'w'),
     type,
@@ -123,10 +115,10 @@ export function parseScene(input: unknown): ImportResult {
     return { ok: false, error: 'A piece of furniture has no size [width, depth, height].' }
   }
   const room = input.room
-  const layouts = (input.layouts as Raw[]).map((l) => ({
+  const layouts = input.layouts.filter(isObject).map((l) => ({
     id: cleanId(l.id, 'l'),
     name: String(l.name ?? '').trim() || 'Layout',
-    instances: (l.instances as unknown[]).filter(isObject).map((i) => ({
+    instances: list(l.instances).filter(isObject).map((i) => ({
       id: cleanId(i.id, 'i'),
       modelId: cleanId(i.modelId, 'm'),
       x: num(i.x, 0),
@@ -139,10 +131,10 @@ export function parseScene(input: unknown): ImportResult {
     room: {
       id: cleanId(room.id, 'r'),
       name: String(room.name ?? '').trim().slice(0, 60) || 'Room',
-      outline: (room.outline as unknown[]).map(point).filter((p) => p !== null),
+      outline: list(room.outline).map(point).filter((p) => p !== null),
       height: num(room.height, 250) || 250,
-      walls: (Array.isArray(room.walls) ? room.walls : []).filter(isObject).map(normalizeWall).filter((w) => w !== null),
-      openings: (Array.isArray(room.openings) ? room.openings : [])
+      walls: list(room.walls).filter(isObject).map(normalizeWall).filter((w) => w !== null),
+      openings: list(room.openings)
         .filter(isObject)
         .map(normalizeOpening)
         .filter((o) => o !== null),
@@ -162,7 +154,7 @@ export function parseSceneJson(text: string): ImportResult {
   try {
     data = JSON.parse(text)
   } catch (e) {
-    return { ok: false, error: `Invalid JSON: ${(e as Error).message}` }
+    return { ok: false, error: `Invalid JSON: ${e instanceof Error ? e.message : String(e)}` }
   }
   return parseScene(data)
 }

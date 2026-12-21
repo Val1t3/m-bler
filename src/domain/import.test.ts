@@ -1,5 +1,5 @@
 import artifactExport from './__fixtures__/artifact-export.json'
-import { demoScene } from './catalog'
+import { CATEGORIES, demoScene } from './catalog'
 import { parseScene, parseSceneJson, serializeScene } from './import'
 
 describe('parseScene with a file exported by the prototype', () => {
@@ -8,12 +8,12 @@ describe('parseScene with a file exported by the prototype', () => {
   const { scene } = result
 
   it('keeps the room and the current layout', () => {
-    expect(scene.room).toMatchObject({ id: 'salon', name: 'Salon', height: 250 })
-    expect(scene.currentLayout).toBe('actuel')
+    expect(scene.room).toMatchObject({ id: 'living-room', name: 'Living room', height: 250 })
+    expect(scene.currentLayout).toBe('current')
     expect(scene.layouts[0].instances).toHaveLength(3)
   })
 
-  it('translates the French categories, wall types and corner sofa fields', () => {
+  it('reads the categories, wall types and corner sofa fields, and maps an unknown category to other', () => {
     expect(scene.models.map((m) => m.category)).toEqual(['seating', 'seating', 'table', 'other'])
     expect(scene.models[1]).toMatchObject({ shape: 'angle', seatDepth: 95, returnSide: 'left', size: [260, 180, 85] })
     expect(scene.room.walls.map((w) => w.type)).toEqual(['full', 'half', 'curved'])
@@ -55,6 +55,27 @@ describe('parseScene errors', () => {
   it('rejects a model without its three dimensions', () => {
     const input = { ...structuredClone(artifactExport), models: [{ id: 'm', name: 'X', size: [10, 10] }] }
     expect(parseScene(input)).toEqual({ ok: false, error: 'A piece of furniture has no size [width, depth, height].' })
+  })
+
+  it('replaces a color that is not a string with the category color', () => {
+    const input = structuredClone(artifactExport)
+    const models: Record<string, unknown>[] = input.models
+    models[0] = { ...models[0], color: 42 }
+    const result = parseScene(input)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.scene.models[0].color).toBe(CATEGORIES.seating.color)
+  })
+
+  it('falls back to the defaults for values that are not English', () => {
+    const input = structuredClone(artifactExport)
+    const models: Record<string, unknown>[] = input.models
+    const walls: Record<string, unknown>[] = input.room.walls
+    models[1] = { ...models[1], category: 'assise', side: 'g' }
+    walls[1] = { ...walls[1], type: 'demi' }
+    const result = parseScene(input)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.scene.models[1]).toMatchObject({ category: 'other', returnSide: 'right' })
+    expect(result.scene.room.walls[1].type).toBe('full')
   })
 
   it('reports the path of a value the schema refuses', () => {
