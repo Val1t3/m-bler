@@ -74,9 +74,9 @@ jobs:
   # Stage 3: code review by the Claude agent (pull requests only).
   #
   # Claude Code runs as the project's code-reviewer agent
-  # (.claude/agents/code-reviewer.md, through --agent) and returns its report
-  # and whether it approves. The workflow then posts the report as a PR
-  # comment, so the agent stays read-only:
+  # (.claude/agents/code-reviewer.md, through --agent). The workflow posts its
+  # final message, the report, as a PR comment, so the agent stays read-only,
+  # then reads the verdict from it:
   #   - no approval -> the remarks are on the PR and the job fails;
   #   - approval    -> the job succeeds and the workflow turns green.
   #
@@ -132,37 +132,41 @@ jobs:
             The target is a PR number: read it with `gh pr view` and `gh pr diff`.
             Write the report in English, without nits.
 
-            You run in CI. Return the structured output:
-            - `report`: your full report, in the Markdown format of your instructions;
-            - `verdict`: the verdict line as written in the report;
-            - `approved`: true only when the verdict is "✅ ready to merge".
+            You run in CI: your final message is posted on the PR as it is, and the
+            job passes only if its verdict line reads "**Verdict**: ✅ ready to merge".
+            Make your final message the report alone, in the format of your
+            instructions, starting with its "## Review:" heading.
           claude_args: |
             --agent code-reviewer
             --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(bun run typecheck),Bash(bun run lint),Bash(bun run test:*),Bash(bun run build)"
-            --json-schema '{"type":"object","properties":{"approved":{"type":"boolean"},"verdict":{"type":"string"},"report":{"type":"string"}},"required":["approved","verdict","report"]}'
 
+      # The report is the agent's final message, read from the action's
+      # execution log (a JSON array of messages ending with the result).
       - name: Post the review on the PR
         env:
-          RESULT: ${{ steps.review.outputs.structured_output }}
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          if [ -z "$RESULT" ]; then
-            echo "::error::The review agent returned no verdict: the action was skipped or failed, see the \"Run the review agent\" step."
+          report="$RUNNER_TEMP/review.md"
+          if [ -f "$EXECUTION_FILE" ]; then
+            jq -r '[.[] | select(.type == "result")] | last | .result // empty' "$EXECUTION_FILE" > "$report"
+          fi
+          if [ ! -s "$report" ]; then
+            echo "::error::The review agent returned no report: the action was skipped or failed, see the \"Run the review agent\" step."
             exit 1
           fi
-          {
-            echo "<!-- claude-code-review -->"
-            echo "$RESULT" | jq -r '.report'
-          } > "$RUNNER_TEMP/review.md"
-          gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/review.md"
+          { echo "<!-- claude-code-review -->"; cat "$report"; } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md"
 
       - name: Gate on the review verdict
-        env:
-          RESULT: ${{ steps.review.outputs.structured_output }}
         run: |
-          verdict=$(echo "$RESULT" | jq -r '.verdict')
-          if [ "$(echo "$RESULT" | jq -r '.approved')" != "true" ]; then
+          verdict=$(grep -m1 '\*\*Verdict\*\*' "$RUNNER_TEMP/review.md" || true)
+          if [ -z "$verdict" ]; then
+            echo "::error::The review report has no verdict line. See its comment on the PR."
+            exit 1
+          fi
+          if ! echo "$verdict" | grep -q '✅'; then
             echo "::error::The Claude review did not approve this PR: $verdict. See its comment on the PR."
             exit 1
           fi
