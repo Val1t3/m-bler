@@ -1,0 +1,77 @@
+import { fireEvent, render, renderHook } from '@testing-library/react'
+import { useLayoutStore } from '@/store/layout-store'
+import { selectInstances } from '@/store/selectors'
+import { useUiStore } from '@/store/ui-store'
+import { useKeyboardShortcuts } from './useKeyboardShortcuts'
+
+const initialLayout = useLayoutStore.getState()
+const initialUi = useUiStore.getState()
+
+/** The table of the demo scene, 180 × 90 cm, centered at 210, 210. */
+const table = () => {
+  const found = selectInstances(useLayoutStore.getState()).find((i) => i.x === 210 && i.y === 210)
+  if (!found) throw new Error('The demo scene has no table at 210, 210')
+  return found
+}
+const instance = (id: string) => selectInstances(useLayoutStore.getState()).find((i) => i.id === id)
+const key = (k: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document, { key: k, ...init })
+
+beforeEach(() => {
+  localStorage.clear()
+  useLayoutStore.setState(initialLayout, true)
+  useUiStore.setState(initialUi, true)
+  renderHook(() => useKeyboardShortcuts())
+})
+
+describe('useKeyboardShortcuts', () => {
+  it('nudges the selection by 1 cm, or by a grid square with Shift', () => {
+    const { id } = table()
+    useUiStore.getState().select({ kind: 'furniture', id })
+    key('ArrowRight')
+    key('ArrowUp', { shiftKey: true })
+    expect(instance(id)).toMatchObject({ x: 211, y: 200 })
+  })
+
+  it('rotates, duplicates and removes the selection', () => {
+    const { id } = table()
+    useUiStore.getState().select({ kind: 'furniture', id })
+    key('R', { shiftKey: true })
+    key(',')
+    expect(instance(id)?.rotation).toBe(75)
+    key('d', { ctrlKey: true })
+    const copy = useUiStore.getState().selection
+    expect(copy).toMatchObject({ kind: 'furniture' })
+    expect(copy?.id).not.toBe(id)
+    key('Delete')
+    expect(instance(copy?.id ?? '')).toBeUndefined()
+    expect(useUiStore.getState().selection).toBeNull()
+  })
+
+  it('undoes and redoes, one key press at a time', () => {
+    const { id } = table()
+    useUiStore.getState().select({ kind: 'furniture', id })
+    key('ArrowRight')
+    key('ArrowRight')
+    key('z', { ctrlKey: true })
+    expect(instance(id)?.x).toBe(211)
+    key('z', { ctrlKey: true, shiftKey: true })
+    expect(instance(id)?.x).toBe(212)
+  })
+
+  it('goes back to the select tool, then clears the selection, with Escape', () => {
+    const { id } = table()
+    useUiStore.setState({ tool: 'wall', selection: { kind: 'furniture', id } })
+    key('Escape')
+    expect(useUiStore.getState()).toMatchObject({ tool: 'select', selection: { id } })
+    key('Escape')
+    expect(useUiStore.getState().selection).toBeNull()
+  })
+
+  it('leaves the keys typed in a form field alone', () => {
+    const { id } = table()
+    useUiStore.getState().select({ kind: 'furniture', id })
+    const { getByRole } = render(<input aria-label="Name" />)
+    fireEvent.keyDown(getByRole('textbox'), { key: 'Delete' })
+    expect(instance(id)).toBeDefined()
+  })
+})

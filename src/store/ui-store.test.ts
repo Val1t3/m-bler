@@ -29,6 +29,13 @@ describe('useUiStore', () => {
     expect(ui().gridSize).toBe(25)
   })
 
+  it('counts the requests to recenter the view, without saving them', () => {
+    ui().requestFit()
+    ui().requestFit()
+    expect(ui().fitRequest).toBe(2)
+    expect(localStorage.getItem(UI_STORAGE_KEY)).not.toContain('fitRequest')
+  })
+
   it('filters the catalog by tab, text and categories', () => {
     ui().setCatalogTab('templates')
     ui().setCatalogQuery('bed')

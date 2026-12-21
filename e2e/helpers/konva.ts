@@ -31,20 +31,72 @@ export async function konvaCenter(page: Page, selector: string): Promise<{ x: nu
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 }
 
-/** Drags a Konva node by an offset in screen pixels, with intermediate moves so drag handlers fire. */
-export async function dragKonvaNode(page: Page, selector: string, dx: number, dy: number): Promise<void> {
-  const from = await konvaCenter(page, selector)
+/** Page coordinates of a world point (cm) of the plan, through the stage's viewport transform. */
+export async function worldToPage(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  return page.evaluate(
+    ([wx, wy]) => {
+      const stage = (window as unknown as { Konva?: KonvaGlobal }).Konva?.stages[0]
+      if (!stage) throw new Error('No Konva stage on the page')
+      const p = stage.getAbsoluteTransform().point({ x: wx, y: wy })
+      const origin = stage.container().getBoundingClientRect()
+      return { x: origin.left + p.x, y: origin.top + p.y }
+    },
+    [x, y],
+  )
+}
+
+/** Clicks the plan at a world point (cm). */
+export async function clickWorld(page: Page, x: number, y: number): Promise<void> {
+  const p = await worldToPage(page, x, y)
+  await page.mouse.click(p.x, p.y)
+}
+
+/** Screen pixels per centimeter on the plan. */
+export async function planScale(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const stage = (window as unknown as { Konva?: KonvaGlobal }).Konva?.stages[0]
+    if (!stage) throw new Error('No Konva stage on the page')
+    return stage.scaleX()
+  })
+}
+
+/** Fill color of the body (first child) of a Konva group, e.g. `#furniture:<id>`. */
+export async function konvaBodyFill(page: Page, selector: string): Promise<string> {
+  return page.evaluate((sel) => {
+    const node = (window as unknown as { Konva?: KonvaGlobal }).Konva?.stages[0]?.findOne(sel)
+    const body = node?.getChildren?.()[0]
+    if (!body) throw new Error(`No Konva group with children matches ${sel}`)
+    return body.fill()
+  }, selector)
+}
+
+/** Drags with the mouse between two page points, with intermediate moves so the plan sees a drag. */
+export async function dragBetween(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  modifiers: ('Alt' | 'Shift')[] = [],
+): Promise<void> {
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
-  await page.mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 5 })
-  await page.mouse.move(from.x + dx, from.y + dy, { steps: 5 })
+  for (const key of modifiers) await page.keyboard.down(key)
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 5 })
+  await page.mouse.move(to.x, to.y, { steps: 5 })
   await page.mouse.up()
+  for (const key of modifiers) await page.keyboard.up(key)
 }
 
 // Minimal shape of the Konva global used above; the real types are not loaded in the page context.
 interface KonvaGlobal {
   stages: Array<{
-    findOne: (selector: string) => { getClientRect: () => Box } | undefined
+    findOne: (selector: string) => KonvaNode | undefined
     container: () => HTMLElement
+    scaleX: () => number
+    getAbsoluteTransform: () => { point: (p: { x: number; y: number }) => { x: number; y: number } }
   }>
+}
+
+interface KonvaNode {
+  getClientRect: () => Box
+  getChildren?: () => { fill: () => string }[]
 }

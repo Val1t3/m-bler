@@ -1,5 +1,7 @@
+import { Scan } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
+import { useKeyboardShortcuts } from '@/features/keyboard/useKeyboardShortcuts'
 import { Plan2D } from '@/features/plan2d/Plan2D'
 import { AppHeader } from '@/features/shell/AppHeader'
 import { AppShell } from '@/features/shell/AppShell'
@@ -11,19 +13,28 @@ const View3D = lazy(() => import('@/features/view3d/View3D').then((m) => ({ defa
 function App() {
   const viewMode = useUiStore((s) => s.viewMode)
   const setViewMode = useUiStore((s) => s.setViewMode)
+  const requestFit = useUiStore((s) => s.requestFit)
+  useKeyboardShortcuts()
 
   return (
     <AppShell
       header={<AppHeader />}
       stage={
         <>
-          <div className="flex justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <Button variant={viewMode === '2d' ? 'default' : 'outline'} onClick={() => setViewMode('2d')}>
               2D Plan
             </Button>
             <Button variant={viewMode === '3d' ? 'default' : 'outline'} onClick={() => setViewMode('3d')}>
               3D View
             </Button>
+            <Button variant="outline" title="Recenter the view" onClick={requestFit}>
+              <Scan aria-hidden="true" />
+              Recenter
+            </Button>
+            <small className="basis-full text-center text-[13px] text-muted-foreground">
+              Wheel: zoom · drag the background: pan · Alt: no snapping
+            </small>
           </div>
           <div className="relative min-h-0 overflow-hidden rounded-3xl bg-plan shadow-panel">
             {viewMode !== '3d' && <Plan2D />}

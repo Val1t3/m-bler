@@ -1,9 +1,9 @@
 import { anyOverlap, computeIssues, isOutsideRoom, isValidPlacement, polygonsOverlap } from './collision'
-import { corners, footprintArea, furnitureBox, lShapeOutline, lShapeRects, parts, seatDepthOf } from './furniture'
+import { corners, footprintArea, frontEdges, furnitureBox, lShapeOutline, lShapeRects, parts, seatDepthOf } from './furniture'
 import { boundingBox, clamp, distance, normalizeDegrees, round1, toWorld, type Point } from './math'
 import { fitOpening, hostLength, openingFits } from './openings'
-import { constrain45, snapInstance, snapPoint } from './snapping'
-import { floorArea, freeFloorArea, roomVolume, wallClearances } from './stats'
+import { constrain45, rotationStep, rotationTowards, snapInstance, snapPoint } from './snapping'
+import { clearanceLines, floorArea, freeFloorArea, roomVolume, wallClearances } from './stats'
 import type { FurnitureModel } from '../furniture-model'
 import { rectangleOutline } from '../room'
 import type { Wall } from '../wall'
@@ -71,6 +71,29 @@ describe('furniture geometry', () => {
     expect(lShapeRects(left)[1]).toEqual([[-130, 5], [-35, 5], [-35, 90], [-130, 90]])
     expect(lShapeOutline(left)[3]).toEqual([-35, 90])
     expect(lShapeOutline(right)).toHaveLength(6)
+  })
+
+  it('marks the front of a box along its depth side, and none on a cylinder', () => {
+    expect(frontEdges(box([100, 50, 80]), 2)).toEqual([[[-46, 23], [46, 23]]])
+    expect(frontEdges(box([80, 80, 40], { shape: 'cylinder' }), 2)).toEqual([])
+  })
+
+  it('marks the inner corner of a corner sofa as its front, on the side of its return', () => {
+    const right = box([260, 180, 85], { shape: 'angle', seatDepth: 95 })
+    expect(frontEdges(right, 0)).toEqual([
+      [[-126, 5], [35, 5]],
+      [[35, 5], [35, 86]],
+    ])
+    expect(frontEdges({ ...right, returnSide: 'left' }, 0)).toEqual([
+      [[126, 5], [-35, 5]],
+      [[-35, 5], [-35, 86]],
+    ])
+  })
+
+  it('closes the inner corner of the corner sofa whatever the inset', () => {
+    const [seat, ret] = frontEdges(box([260, 180, 85], { shape: 'angle', seatDepth: 95 }), 3)
+    expect(seat[1]).toEqual(ret[0])
+    expect(seat[1]).toEqual([38, 2])
   })
 
   it('returns one part for a box and two for a corner sofa', () => {
@@ -167,6 +190,25 @@ describe('snapping', () => {
     expect(constrain45([0, 0], [100, 90], 10)).toEqual([91.9, 91.9])
     expect(constrain45([10, 10], [113, 14], 10)).toEqual([110, 10])
   })
+
+  it('picks the rotation step from the modifier keys', () => {
+    expect(rotationStep({})).toBe(15)
+    expect(rotationStep({ shift: true })).toBe(90)
+    expect(rotationStep({ alt: true })).toBe(1)
+    expect(rotationStep({ shift: true, alt: true })).toBe(90)
+  })
+
+  it.each([
+    { pointer: [100, 0], step: 15, expected: 0 },
+    { pointer: [200, 100], step: 15, expected: 90 },
+    { pointer: [100, 200], step: 15, expected: 180 },
+    { pointer: [0, 100], step: 15, expected: 270 },
+    { pointer: [130, 40], step: 15, expected: 30 },
+    { pointer: [130, 40], step: 90, expected: 0 },
+    { pointer: [130, 40], step: 1, expected: 27 },
+  ] as const)('turns the back of the furniture towards $pointer in steps of $step°', ({ pointer, step, expected }) => {
+    expect(rotationTowards({ x: 100, y: 100 }, [...pointer], step)).toBe(expected)
+  })
 })
 
 describe('stats', () => {
@@ -186,6 +228,20 @@ describe('stats', () => {
 
   it('measures the clearance to each wall', () => {
     expect(wallClearances({ x1: 10, y1: 20, x2: 110, y2: 70 }, room)).toEqual({ left: 10, right: 310, top: 20, bottom: 290 })
+  })
+
+  it('draws a dimension line to each wall, flagging tight gaps', () => {
+    expect(clearanceLines({ x1: 10, y1: 100, x2: 110, y2: 300 }, room)).toEqual([
+      { from: [0, 200], to: [10, 200], value: 10, tight: true },
+      { from: [110, 200], to: [420, 200], value: 310, tight: false },
+      { from: [60, 0], to: [60, 100], value: 100, tight: false },
+      { from: [60, 300], to: [60, 360], value: 60, tight: false },
+    ])
+  })
+
+  it('leaves out the walls the furniture stands against', () => {
+    const lines = clearanceLines({ x1: 0, y1: 0.5, x2: 420, y2: 100 }, room)
+    expect(lines).toEqual([{ from: [210, 100], to: [210, 360], value: 260, tight: false }])
   })
 })
 
