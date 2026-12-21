@@ -16,8 +16,8 @@ export function roomVolume(room: { length: number; width: number }, height: numb
 /** Floor area not covered by furniture, in cm² (never negative). */
 export function freeFloorArea(
   room: { length: number; width: number },
-  instances: Instance[],
-  models: FurnitureModel[],
+  instances: readonly Instance[],
+  models: readonly FurnitureModel[],
 ): number {
   const byId = new Map(models.map((m) => [m.id, m]))
   const covered = instances.reduce((sum, i) => {

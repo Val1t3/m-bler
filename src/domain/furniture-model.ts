@@ -32,3 +32,37 @@ export const FurnitureModelSchema = z.object({
 })
 
 export type FurnitureModel = z.infer<typeof FurnitureModelSchema>
+
+const SIZE_MESSAGE = `Each dimension must be between ${FURNITURE_LIMITS.size.min} and ${FURNITURE_LIMITS.size.max} cm.`
+
+const SEAT_DEPTH_MESSAGE = `The seat depth goes from ${FURNITURE_LIMITS.seatDepth.min} cm to the smaller of the two floor dimensions.`
+
+const draftDimension = z
+  .number({ error: SIZE_MESSAGE })
+  .min(FURNITURE_LIMITS.size.min, SIZE_MESSAGE)
+  .max(FURNITURE_LIMITS.size.max, SIZE_MESSAGE)
+
+/**
+ * What the furniture form sends: a model without its id. The messages are shown to the user.
+ * The color is optional: a model without one takes the color of its category (see createModel).
+ */
+export const FurnitureDraftSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Give the furniture a name.').max(60, 'The name is limited to 60 characters.'),
+    category: CategorySchema,
+    shape: ShapeSchema.default('box'),
+    size: z.tuple([draftDimension, draftDimension, draftDimension]),
+    seatDepth: z.number().min(FURNITURE_LIMITS.seatDepth.min, SEAT_DEPTH_MESSAGE).default(90),
+    returnSide: z.enum(['right', 'left']).default('right'),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Pick a valid color.').optional(),
+    link: z.string().trim().default(''),
+  })
+  .superRefine((draft, ctx) => {
+    const [w, d] = draft.size
+    if (draft.shape === 'angle' && draft.seatDepth > Math.min(w, d)) {
+      ctx.addIssue({ code: 'custom', message: SEAT_DEPTH_MESSAGE, path: ['seatDepth'] })
+    }
+  })
+
+/** A model as typed in the form or listed in TEMPLATES, before it gets an id. */
+export type FurnitureDraft = z.input<typeof FurnitureDraftSchema>

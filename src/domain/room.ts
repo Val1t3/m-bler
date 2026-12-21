@@ -60,3 +60,28 @@ export function roomSize(room: { outline: readonly Point[] }): { length: number;
     width: Math.max(...room.outline.map((p) => p[1])),
   }
 }
+
+const SIDE_MESSAGE = `Length and width must be between ${ROOM_LIMITS.side.min} and ${ROOM_LIMITS.side.max} cm.`
+const HEIGHT_MESSAGE = `The ceiling height must be between ${ROOM_LIMITS.height.min} and ${ROOM_LIMITS.height.max} cm.`
+
+const side = z.number({ error: SIDE_MESSAGE }).min(ROOM_LIMITS.side.min, SIDE_MESSAGE).max(ROOM_LIMITS.side.max, SIDE_MESSAGE)
+
+/**
+ * What the room form sends, in cm: `length` along x, `width` along y, ceiling `height`.
+ * The messages are shown to the user. An empty name becomes "My room".
+ */
+export const RoomDraftSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .max(60, 'The name is limited to 60 characters.')
+    .transform((name) => name || 'My room'),
+  length: side,
+  width: side,
+  height: z
+    .number({ error: HEIGHT_MESSAGE })
+    .min(ROOM_LIMITS.height.min, HEIGHT_MESSAGE)
+    .max(ROOM_LIMITS.height.max, HEIGHT_MESSAGE),
+})
+
+export type RoomDraft = z.input<typeof RoomDraftSchema>

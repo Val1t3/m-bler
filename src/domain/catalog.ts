@@ -4,8 +4,8 @@ import {
   CATEGORY_IDS,
   FurnitureModelSchema,
   type Category,
+  type FurnitureDraft,
   type FurnitureModel,
-  type Shape,
 } from './furniture-model'
 import { rectangleOutline } from './room'
 import type { Scene } from './scene'
@@ -23,18 +23,6 @@ export const CATEGORIES: Record<Category, CategoryInfo> = {
   table: { label: 'Table', color: '#d29a4a' },
   decor: { label: 'Decor', color: '#6aa883' },
   other: { label: 'Other', color: '#a0928a' },
-}
-
-/** Everything needed to create a model; missing fields get defaults. */
-export interface FurnitureDraft {
-  name: string
-  category: Category
-  size: [number, number, number]
-  shape?: Shape
-  seatDepth?: number
-  returnSide?: 'right' | 'left'
-  color?: string
-  link?: string
 }
 
 /** Ready-made furniture with standard sizes, shown in the Templates tab. */

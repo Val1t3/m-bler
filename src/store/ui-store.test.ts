@@ -1,0 +1,84 @@
+import { useLayoutStore } from './layout-store'
+import { UI_STORAGE_KEY, useUiStore } from './ui-store'
+
+const initialUi = useUiStore.getState()
+const initialLayout = useLayoutStore.getState()
+const ui = () => useUiStore.getState()
+
+beforeEach(() => {
+  localStorage.clear()
+  useUiStore.setState(initialUi, true)
+  useLayoutStore.setState(initialLayout, true)
+})
+
+describe('useUiStore', () => {
+  it('starts with nothing selected, the select tool and a 10 cm grid', () => {
+    expect(ui()).toMatchObject({ selection: null, tool: 'select', viewMode: '2d', gridSize: 10, catalogTab: 'mine' })
+  })
+
+  it('changes the selection, the tool and the view mode', () => {
+    ui().select({ kind: 'wall', id: 'w' })
+    ui().setTool('curved-wall')
+    ui().setViewMode('both')
+    expect(ui()).toMatchObject({ selection: { kind: 'wall', id: 'w' }, tool: 'curved-wall', viewMode: 'both' })
+  })
+
+  it('accepts only the offered grid sizes', () => {
+    ui().setGridSize(25)
+    ui().setGridSize(7)
+    expect(ui().gridSize).toBe(25)
+  })
+
+  it('filters the catalog by tab, text and categories', () => {
+    ui().setCatalogTab('templates')
+    ui().setCatalogQuery('bed')
+    ui().toggleCategory('seating')
+    ui().toggleCategory('table')
+    ui().toggleCategory('seating')
+    expect(ui()).toMatchObject({ catalogTab: 'templates', catalogQuery: 'bed', catalogCategories: ['table'] })
+    ui().showAllCategories()
+    expect(ui().catalogCategories).toEqual([])
+  })
+
+  it('comes back to all categories once every one is selected', () => {
+    for (const c of ['seating', 'sleeping', 'storage', 'table', 'decor', 'other'] as const) ui().toggleCategory(c)
+    expect(ui().catalogCategories).toEqual([])
+  })
+
+  it('folds and unfolds the panels', () => {
+    ui().togglePanel('catalog')
+    expect(ui().collapsedPanels).toEqual({ inspector: false, catalog: true })
+    ui().togglePanel('catalog')
+    expect(ui().collapsedPanels.catalog).toBe(false)
+  })
+
+  it('drops the selection when the selected furniture disappears, also after an undo', () => {
+    const layout = useLayoutStore.getState()
+    const id = layout.duplicateInstance(layout.scene.layouts[0].instances[0].id) ?? ''
+    ui().select({ kind: 'furniture', id })
+    useLayoutStore.getState().rotateInstance(id, 15)
+    expect(ui().selection).toEqual({ kind: 'furniture', id })
+    useLayoutStore.getState().undo()
+    useLayoutStore.getState().undo()
+    expect(ui().selection).toBeNull()
+  })
+
+  it('saves only the grid size and the folded panels', () => {
+    ui().setGridSize(50)
+    ui().togglePanel('inspector')
+    ui().setViewMode('3d')
+    const saved = JSON.parse(localStorage.getItem(UI_STORAGE_KEY) ?? 'null')
+    expect(saved.state).toEqual({ gridSize: 50, collapsedPanels: { inspector: true, catalog: false } })
+  })
+
+  it('reloads valid preferences and ignores invalid ones', async () => {
+    localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ state: { gridSize: 5, collapsedPanels: { inspector: true, catalog: true } }, version: 1 }))
+    await useUiStore.persist.rehydrate()
+    expect(ui()).toMatchObject({ gridSize: 5, collapsedPanels: { inspector: true, catalog: true } })
+
+    useUiStore.setState(initialUi, true)
+    localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ state: { gridSize: 7, collapsedPanels: {} }, version: 1 }))
+    await useUiStore.persist.rehydrate()
+    expect(ui()).toMatchObject({ gridSize: 10, collapsedPanels: { inspector: false, catalog: false } })
+  })
+})

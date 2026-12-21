@@ -1,0 +1,86 @@
+import type { FurnitureModel } from '@/domain/furniture-model'
+import { computeIssues, type Issue } from '@/domain/geometry/collision'
+import { freeFloorArea } from '@/domain/geometry/stats'
+import type { Instance } from '@/domain/instance'
+import { roomSize, type Room } from '@/domain/room'
+import { currentLayoutOf, type Layout, type Scene } from '@/domain/scene'
+import type { LayoutState } from './layout-store'
+import type { Selection } from './ui-store'
+
+/*
+ * Derived data, read with `useLayoutStore(selector)`. A selector that builds a new object
+ * is memoized on the scene parts it reads, so it returns the same reference until they
+ * change and components do not re-render on unrelated updates.
+ */
+
+type SceneState = Pick<LayoutState, 'scene'>
+
+/** Caches the last result, recomputed only when an argument changes (compared by reference). */
+function memoizeLast<A extends readonly unknown[], R>(compute: (...args: A) => R): (...args: A) => R {
+  let last: { args: A; result: R } | undefined
+  return (...args) => {
+    if (last && args.length === last.args.length && args.every((a, k) => Object.is(a, last?.args[k]))) return last.result
+    const result = compute(...args)
+    last = { args, result }
+    return result
+  }
+}
+
+export const selectRoom = (s: SceneState): Room => s.scene.room
+export const selectModels = (s: SceneState): readonly FurnitureModel[] => s.scene.models
+export const selectCurrentLayout = (s: SceneState): Layout => currentLayoutOf(s.scene)
+export const selectInstances = (s: SceneState): readonly Instance[] => currentLayoutOf(s.scene).instances
+
+export const selectCanUndo = (s: Pick<LayoutState, 'history'>): boolean => s.history.past.length > 0
+export const selectCanRedo = (s: Pick<LayoutState, 'history'>): boolean => s.history.future.length > 0
+
+/** An instance of the current layout by id. */
+export const selectInstance =
+  (id: string | undefined) =>
+  (s: SceneState): Instance | undefined =>
+    id === undefined ? undefined : selectInstances(s).find((i) => i.id === id)
+
+/** A catalog model by id. */
+export const selectModel =
+  (id: string | undefined) =>
+  (s: SceneState): FurnitureModel | undefined =>
+    id === undefined ? undefined : s.scene.models.find((m) => m.id === id)
+
+const issuesOf = memoizeLast((instances: readonly Instance[], models: readonly FurnitureModel[], room: Room) =>
+  computeIssues({ instances, models, room: roomSize(room) }),
+)
+
+/** Problems of the furniture in the current layout, by instance id (out of the room, overlapping). */
+export const selectIssues = (s: SceneState): ReadonlyMap<string, Issue> =>
+  issuesOf(selectInstances(s), s.scene.models, s.scene.room)
+
+export const selectConflictCount = (s: SceneState): number => selectIssues(s).size
+
+const countsOf = memoizeLast((instances: readonly Instance[]) => {
+  const counts = new Map<string, number>()
+  for (const i of instances) counts.set(i.modelId, (counts.get(i.modelId) ?? 0) + 1)
+  return counts
+})
+
+/** Number of instances of each model in the current layout (the ×N badge of the catalog). */
+export const selectInstanceCounts = (s: SceneState): ReadonlyMap<string, number> => countsOf(selectInstances(s))
+
+/** Floor area not covered by the furniture of the current layout, in cm². */
+export const selectFreeFloorArea = (s: SceneState): number =>
+  freeFloorArea(roomSize(s.scene.room), selectInstances(s), s.scene.models)
+
+/** True if the selected item still exists in the scene (after an undo, a removal or an import). */
+export function selectionExists(scene: Scene, selection: Selection): boolean {
+  switch (selection.kind) {
+    case 'furniture':
+      return currentLayoutOf(scene).instances.some((i) => i.id === selection.id)
+    case 'wall':
+      return scene.room.walls.some((w) => w.id === selection.id)
+    case 'opening':
+      return scene.room.openings.some((o) => o.id === selection.id)
+    default: {
+      const unknown: never = selection.kind
+      return unknown
+    }
+  }
+}
