@@ -28,7 +28,8 @@ Rules the code reviewer checks in **phase 1** (the code as written). Each rule h
 - **C-ST-1 (blocker)**: state updates are immutable (`set((s) => ({ ... }))` with new arrays and objects). No `push`, `splice` or in-place assignment on store data.
 - **C-ST-2 (major)**: actions that accept external data take `unknown` and validate with the zod schema before writing. Update actions that validate user input return an error message (`string | undefined`) for the inspector instead of throwing.
 - **C-ST-3 (minor)**: actions are small and named after the user intent (`moveFurniture`, `rotateFurniture`), not after the mutation (`setFurniture`).
-- **C-ST-4 (major)**: history: every discrete action pushes exactly one undo snapshot. A drag calls `beginGesture()` on its first move and then updates without snapshots, so one drag is one undo step. A gesture that snapshots on every frame, or an action that forgets its snapshot, is a finding.
+- **C-ST-4 (major)**: history: every discrete action pushes exactly one undo snapshot, and none when it changes nothing. A drag calls `beginGesture()` on its first move, then updates without snapshots, and `endGesture()` when it ends, so one drag is one undo step. A gesture that snapshots on every frame, a gesture that never calls `endGesture()`, an action that forgets its snapshot or one that records an empty step is a finding.
+- **C-ST-6 (major)**: form input is validated with its own zod schema in `src/domain/` (`FurnitureDraftSchema`, `RoomDraftSchema`), carrying the messages the user sees, and that schema accepts nothing the stored schema rejects. An action that can write a value the scene schema would refuse is a finding: the saved scene would no longer load.
 - **C-ST-5 (major)**: editing a furniture *model* changes all its instances; editing an *instance* (`x`, `y`, `rotation`) never changes the model. Check that an action touches the right one.
 
 ## Units and geometry

@@ -103,7 +103,6 @@ The app is a port of the "room planner" prototype (a single-file Claude artifact
 src/
   domain/            zod schemas + pure business logic, no React
     scene, room, furniture-model, instance, wall, opening   schemas, types from z.infer
-    furniture.ts      legacy schema of the first skeleton, removed with the store rewrite (phase 2)
     catalog.ts        categories, furniture templates, createModel, demo scene
     import.ts         tolerant parsing of imported JSON (English values only), serialization
     geometry/         pure functions: math, furniture outlines (L-shaped corner sofa), SAT collisions
@@ -111,8 +110,9 @@ src/
                       wall geometry (planned)
   store/
     layout-store.ts   the scene (single source of truth) + actions, undo/redo history, persistence
-    ui-store.ts       selection, active tool, view mode, grid size, catalog filters, panels (planned)
-    selectors.ts      derived data: current layout, conflicts, counters  (planned)
+    history.ts        pure undo/redo stacks (50 steps), used by the layout store
+    ui-store.ts       selection, active tool, view mode, grid size, catalog filters, panels
+    selectors.ts      derived data: current layout, conflicts, counters (memoized)
   features/
     shell/            AppShell (page grid), AppHeader, StatusBar, view and tool switches
     catalog/          catalog tray, thumbnails, drag from the tray onto the plan   (planned)
@@ -135,7 +135,10 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - Scene data coming from outside (imported file, localStorage) goes through `parseScene` / `parseSceneJson` in `domain/import.ts`: they repair what they can, then validate with `SceneSchema`.
 - **Business logic lives in `domain/geometry` as pure functions** (collisions, snapping, wall and window geometry). Konva and R3F components only draw the state and turn gestures into store actions. This is what makes the logic testable, since canvases do not run in jsdom.
 - `src/store/`: the layout store is the **single source of truth** for the scene. Views read it through narrow selectors (`useLayoutStore((s) => s.x)`) and change it through its actions. Update actions that validate user input return an error message (`string | undefined`) that the inspector shows.
-- History: one snapshot per discrete action. A drag calls `beginGesture()` on its first move, then updates without snapshots, so one drag is one undo step.
+- Actions that create something return its id (`placeFurniture`, `duplicateInstance`…), so the caller can select it: the layout store never imports `ui-store`. `ui-store` drops a selection whose item no longer exists in the scene.
+- Form input has its own zod schemas with user-facing messages (`FurnitureDraftSchema`, `RoomDraftSchema`); the store actions validate with them.
+- History: one snapshot per discrete action. A drag calls `beginGesture()` on its first move, then updates without snapshots, and `endGesture()` when it ends, so one drag is one undo step. The history is not persisted.
+- Persistence: zustand `persist` saves only the scene (key `mobler-scene-v1`) and, in `ui-store`, the grid size and the collapsed panels (key `mobler-ui-v1`). On load the scene goes through `parseScene`, and the demo scene stays if it cannot be repaired.
 - UI state that is not part of the scene (selection, tool, view mode `2d | both | 3d`, grid size, catalog filters, collapsed panels) goes into `ui-store`. The 2D viewport (pan/zoom) and the 3D camera are view state and stay local to their feature.
 - `src/features/view3d/` is loaded with `React.lazy` in `App.tsx` to keep three.js out of the initial bundle. Keep this split.
 - Theme: the peach / cream / teal palette is defined once in `src/index.css` as `light-dark()` tokens, mapped onto the shadcn variables plus app tokens (`--warm`, `--warn`, `--wall`, `--floor`, `--plan`, `--grid`). Konva cannot read CSS variables: read them with `getComputedStyle` in a hook. Fonts: Nunito (text) and Fredoka (headings, `font-display`), from `@fontsource`.

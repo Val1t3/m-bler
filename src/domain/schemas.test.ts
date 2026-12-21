@@ -1,7 +1,7 @@
-import { FurnitureModelSchema } from './furniture-model'
+import { FurnitureDraftSchema, FurnitureModelSchema } from './furniture-model'
 import { InstanceSchema } from './instance'
 import { OpeningSchema, isRoomSide, type Opening } from './opening'
-import { ROOM_LIMITS, RoomSchema, rectangleOutline, roomSize } from './room'
+import { ROOM_LIMITS, RoomDraftSchema, RoomSchema, rectangleOutline, roomSize } from './room'
 import { SceneSchema, currentLayoutOf, type Scene } from './scene'
 import { WallSchema, type Wall } from './wall'
 
@@ -191,5 +191,38 @@ describe('SceneSchema', () => {
     const parsed = SceneSchema.parse(scene)
     expect(currentLayoutOf(parsed).id).toBe('b')
     expect(currentLayoutOf({ ...parsed, currentLayout: 'missing' }).id).toBe('a')
+  })
+})
+
+describe('FurnitureDraftSchema', () => {
+  const draft = { name: ' Sofa ', category: 'seating', size: [210, 92, 80] }
+
+  it('trims the name and applies the defaults, leaving the color to the category', () => {
+    expect(FurnitureDraftSchema.parse(draft)).toEqual({
+      name: 'Sofa',
+      category: 'seating',
+      shape: 'box',
+      size: [210, 92, 80],
+      seatDepth: 90,
+      returnSide: 'right',
+      link: '',
+    })
+  })
+
+  it('checks the seat depth of a corner sofa only', () => {
+    expect(FurnitureDraftSchema.safeParse({ ...draft, seatDepth: 500 }).success).toBe(true)
+    expect(FurnitureDraftSchema.safeParse({ ...draft, shape: 'angle', seatDepth: 92 }).success).toBe(true)
+    expect(FurnitureDraftSchema.safeParse({ ...draft, shape: 'angle', seatDepth: 93 }).success).toBe(false)
+    expect(FurnitureDraftSchema.safeParse({ ...draft, shape: 'angle', seatDepth: 9 }).success).toBe(false)
+  })
+})
+
+describe('RoomDraftSchema', () => {
+  it('names an unnamed room "My room"', () => {
+    expect(RoomDraftSchema.parse({ name: ' ', length: 400, width: 300, height: 250 }).name).toBe('My room')
+  })
+
+  it('rejects a name longer than 60 characters', () => {
+    expect(RoomDraftSchema.safeParse({ name: 'x'.repeat(61), length: 400, width: 300, height: 250 }).success).toBe(false)
   })
 })

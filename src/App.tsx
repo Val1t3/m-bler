@@ -3,14 +3,14 @@ import { Button } from '@/components/ui/button'
 import { Plan2D } from '@/features/plan2d/Plan2D'
 import { AppHeader } from '@/features/shell/AppHeader'
 import { AppShell } from '@/features/shell/AppShell'
-import { useLayoutStore } from '@/store/layout-store'
+import { useUiStore } from '@/store/ui-store'
 
 // three.js is heavy: only load it when the 3D view is opened.
 const View3D = lazy(() => import('@/features/view3d/View3D').then((m) => ({ default: m.View3D })))
 
 function App() {
-  const viewMode = useLayoutStore((s) => s.viewMode)
-  const setViewMode = useLayoutStore((s) => s.setViewMode)
+  const viewMode = useUiStore((s) => s.viewMode)
+  const setViewMode = useUiStore((s) => s.setViewMode)
 
   return (
     <AppShell
@@ -26,9 +26,8 @@ function App() {
             </Button>
           </div>
           <div className="relative min-h-0 overflow-hidden rounded-3xl bg-plan shadow-panel">
-            {viewMode === '2d' ? (
-              <Plan2D />
-            ) : (
+            {viewMode !== '3d' && <Plan2D />}
+            {viewMode !== '2d' && (
               <Suspense fallback={<p className="p-4">Loading 3D view…</p>}>
                 <View3D />
               </Suspense>

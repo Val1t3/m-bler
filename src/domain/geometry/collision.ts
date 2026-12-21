@@ -53,8 +53,8 @@ export interface Issue {
 }
 
 export interface IssueInput {
-  instances: Instance[]
-  models: FurnitureModel[]
+  instances: readonly Instance[]
+  models: readonly FurnitureModel[]
   room: { length: number; width: number }
   /** Convex polygons the furniture must not overlap, such as interior wall segments. */
   obstacles?: Polygon[]
