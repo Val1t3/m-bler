@@ -1,6 +1,6 @@
 ---
 name: explain
-description: Explain findings from the m-bler code-reviewer agent (or /review-pr) in depth, from the report text the user pastes, with the files involved, the rule id and what it means, why the code breaks it, and one or more ways to fix it. Use when the user pastes a code-reviewer finding or report and asks to explain, clarify or detail it.
+description: Explain findings from the mobler code-reviewer agent (or /review-pr) in depth, from the report text the user pastes, with the files involved, the rule id and what it means, why the code breaks it, and one or more ways to fix it. Use when the user pastes a code-reviewer finding or report and asks to explain, clarify or detail it.
 argument-hint: "<pasted finding(s) from the code-reviewer report>"
 allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git show:*), Bash(git log:*), Bash(git branch:*), Bash(git worktree list:*), Bash(gh pr view:*), Bash(gh pr diff:*)
 ---
@@ -69,7 +69,7 @@ Answer in the user's language. Keep code, identifiers, file paths and rule ids a
 - **What**: what the code does, in plain words.
 - **Why it breaks the rule**: link the code to the rule's text.
 - **Consequence**: a concrete scenario (input, action, state) and what goes wrong for the user or the developer: a bug, a lost undo step, a re-render loop, three.js in the initial bundle…
-- **Why the rule exists in m-bler**: the reason behind it (testability, single source of truth, bundle size…), in one or two sentences.
+- **Why the rule exists in mobler**: the reason behind it (testability, single source of truth, bundle size…), in one or two sentences.
 
 ### How to fix it
 

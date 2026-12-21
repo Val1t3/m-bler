@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Run the m-bler code-reviewer agent on the current branch, another branch or a PR number, and report its two-phase review (code, then architecture). Use when the user asks to review their PR.
+description: Run the mobler code-reviewer agent on the current branch, another branch or a PR number, and report its two-phase review (code, then architecture). Use when the user asks to review their PR.
 argument-hint: "[PR number | branch] [--nits] [--comment]"
 ---
 

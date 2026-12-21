@@ -1,4 +1,4 @@
-# Vite reference for m-bler
+# Vite reference for mobler
 
 ## The config (`vite.config.ts`)
 

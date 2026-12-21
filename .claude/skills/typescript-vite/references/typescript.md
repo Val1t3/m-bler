@@ -1,4 +1,4 @@
-# TypeScript reference for m-bler
+# TypeScript reference for mobler
 
 ## Compiler options in force (`tsconfig.app.json`) and what they imply
 

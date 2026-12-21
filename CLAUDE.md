@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-m-bler is an interior layout tool inspired by The Sims' build mode, applied to your own home. The user generates their apartment from measurements and photos, then moves their furniture around to visualize and try out new layouts, either on a 2D plan or in a 3D view. The UI follows the conventions of the build mode.
+mobler is an interior layout tool inspired by The Sims' build mode, applied to your own home. The user generates their apartment from measurements and photos, then moves their furniture around to visualize and try out new layouts, either on a 2D plan or in a 3D view. The UI follows the conventions of the build mode.
 
 ## Language
 

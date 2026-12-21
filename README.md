@@ -1,8 +1,8 @@
-# m-bler
+# mobler
 
 Lay out your apartment the way you would in The Sims' build mode.
 
-m-bler rebuilds your home from your measurements and photos. You then move your furniture around to try out new layouts, on a top-down 2D plan or in a 3D view.
+mobler rebuilds your home from your measurements and photos. You then move your furniture around to try out new layouts, on a top-down 2D plan or in a 3D view.
 
 > **Project status:** the technical foundation is in place. For now the app mainly checks that everything works together: a piece of furniture can be moved on the 2D plan, and you can switch to the 3D view.
 

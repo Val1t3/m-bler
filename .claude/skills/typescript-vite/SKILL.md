@@ -1,9 +1,9 @@
 ---
 name: typescript-vite
-description: Expert knowledge of TypeScript 7 (tsgo) and Vite 8 as configured in m-bler. Use when writing, reviewing or debugging TypeScript types, tsconfig files, module imports, the Vite config, code splitting, env variables, assets or the build, and whenever the code-reviewer agent reviews a change.
+description: Expert knowledge of TypeScript 7 (tsgo) and Vite 8 as configured in mobler. Use when writing, reviewing or debugging TypeScript types, tsconfig files, module imports, the Vite config, code splitting, env variables, assets or the build, and whenever the code-reviewer agent reviews a change.
 ---
 
-# TypeScript 7 and Vite 8 in m-bler
+# TypeScript 7 and Vite 8 in mobler
 
 This skill gives the expertise needed to write and review TypeScript and Vite code in this repository. Read the reference that matches the task:
 
