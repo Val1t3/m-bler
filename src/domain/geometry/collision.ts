@@ -1,0 +1,101 @@
+import type { FurnitureModel } from '../furniture-model'
+import type { Instance } from '../instance'
+import { corners, parts } from './furniture'
+import type { Polygon } from './math'
+
+/**
+ * Separating axis test for two convex polygons. Shapes that only touch, or overlap
+ * by less than half a centimeter, do not count: furniture can stand side by side.
+ */
+export function polygonsOverlap(a: Polygon, b: Polygon): boolean {
+  for (const poly of [a, b]) {
+    for (let k = 0; k < poly.length; k++) {
+      const p = poly[k]
+      const q = poly[(k + 1) % poly.length]
+      const nx = q[1] - p[1]
+      const ny = p[0] - q[0]
+      const eps = 0.5 * Math.hypot(nx, ny)
+      let aMin = Infinity
+      let aMax = -Infinity
+      let bMin = Infinity
+      let bMax = -Infinity
+      for (const v of a) {
+        const t = v[0] * nx + v[1] * ny
+        aMin = Math.min(aMin, t)
+        aMax = Math.max(aMax, t)
+      }
+      for (const v of b) {
+        const t = v[0] * nx + v[1] * ny
+        bMin = Math.min(bMin, t)
+        bMax = Math.max(bMax, t)
+      }
+      if (aMax <= bMin + eps || bMax <= aMin + eps) return false
+    }
+  }
+  return true
+}
+
+/** True if any part of `a` overlaps any part of `b`. */
+export function anyOverlap(a: Polygon[], b: Polygon[]): boolean {
+  return a.some((p) => b.some((q) => polygonsOverlap(p, q)))
+}
+
+/** True if a corner lies outside the room (with half a centimeter of tolerance). */
+export function isOutsideRoom(polygon: Polygon, room: { length: number; width: number }): boolean {
+  return polygon.some(([x, y]) => x < -0.5 || y < -0.5 || x > room.length + 0.5 || y > room.width + 0.5)
+}
+
+/** What is wrong with a piece of furniture: out of the room, overlapping furniture, overlapping a wall. */
+export interface Issue {
+  out: boolean
+  hit: boolean
+  wall: boolean
+}
+
+export interface IssueInput {
+  instances: Instance[]
+  models: FurnitureModel[]
+  room: { length: number; width: number }
+  /** Convex polygons the furniture must not overlap, such as interior wall segments. */
+  obstacles?: Polygon[]
+}
+
+/** Problems of every placed instance; instances without problems are absent from the map. */
+export function computeIssues({ instances, models, room, obstacles = [] }: IssueInput): Map<string, Issue> {
+  const byId = new Map(models.map((m) => [m.id, m]))
+  const placed = instances.flatMap((i) => {
+    const m = byId.get(i.modelId)
+    return m ? [{ i, box: corners(i, m), parts: parts(i, m) }] : []
+  })
+  const issues = new Map<string, Issue>()
+  const issueOf = (id: string) => {
+    let issue = issues.get(id)
+    if (!issue) issues.set(id, (issue = { out: false, hit: false, wall: false }))
+    return issue
+  }
+  for (const p of placed) {
+    const out = isOutsideRoom(p.box, room)
+    const wall = anyOverlap(p.parts, obstacles)
+    if (out || wall) Object.assign(issueOf(p.i.id), { out, wall })
+  }
+  for (let a = 0; a < placed.length; a++) {
+    for (let b = a + 1; b < placed.length; b++) {
+      if (anyOverlap(placed[a].parts, placed[b].parts)) {
+        issueOf(placed[a].i.id).hit = true
+        issueOf(placed[b].i.id).hit = true
+      }
+    }
+  }
+  return issues
+}
+
+/** True if a piece of furniture could be dropped here without any problem (for the drag ghost). */
+export function isValidPlacement(
+  candidate: Polygon[],
+  bounds: Polygon,
+  others: Polygon[][],
+  room: { length: number; width: number },
+  obstacles: Polygon[] = [],
+): boolean {
+  return !isOutsideRoom(bounds, room) && !others.some((o) => anyOverlap(candidate, o)) && !anyOverlap(candidate, obstacles)
+}

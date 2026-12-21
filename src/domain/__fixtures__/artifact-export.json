@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "room": {
+    "id": "living-room",
+    "name": "Living room",
+    "outline": [[0, 0], [420, 0], [420, 360], [0, 360]],
+    "height": 250,
+    "openings": [
+      { "id": "o1", "type": "window", "host": "e0", "pos": 210, "w": 120, "h": 130, "sill": 90 },
+      { "id": "o2", "type": "window", "host": "w1", "pos": "60", "w": 5000, "h": 120, "sill": 0 },
+      { "id": "broken", "pos": 10 }
+    ],
+    "walls": [
+      { "id": "w1", "type": "full", "a": [100, 100], "b": [300, 100], "t": 10, "h": 250, "h2": 0, "bulge": 0 },
+      { "id": "w2", "type": "half", "a": [50, 250], "b": [150, 250], "t": 12, "h": 105, "h2": 0, "bulge": 0 },
+      { "id": "w3", "type": "curved", "a": [200, 300], "b": [350, 300], "t": 10, "h": 200, "h2": 0, "bulge": -40 },
+      { "id": "w4", "type": "full", "a": [0, 0] }
+    ]
+  },
+  "models": [
+    { "id": "m1", "name": "3-seat sofa", "category": "seating", "shape": "box", "arm": 90, "side": "right", "size": [210, 92, 80], "color": "#6f97c4", "link": "", "photo": null, "meshUrl": null },
+    { "id": "m2", "name": "Corner sofa", "category": "seating", "shape": "angle", "arm": 95, "side": "left", "size": ["260", "180", "85"], "color": "not-a-color", "link": "" },
+    { "id": "m3", "name": "Round coffee table", "category": "table", "shape": "cylinder", "size": [80, 80, 40], "color": "#d29a4a" },
+    { "id": "m4", "name": "Lamp", "category": "lighting", "shape": "pyramid", "size": [30, 30, 150] }
+  ],
+  "currentLayout": "current",
+  "layouts": [
+    {
+      "id": "current",
+      "name": "Current",
+      "instances": [
+        { "id": "i1", "modelId": "m1", "x": 210, "y": 314, "rotation": 180 },
+        { "id": "i2", "modelId": "m2", "x": "350", "y": 170, "rotation": -90 },
+        { "id": "i3", "modelId": "m3", "x": 80, "y": 30 }
+      ]
+    }
+  ]
+}
