@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews an m-bler pull request or branch in two phases, first the code as written, then the architecture choices, against the project's rules in .claude/review/. Use it before opening or merging a PR, or when the user asks for a code review of a branch, a PR number or the current diff. Read-only, it never edits files.
+description: Reviews an m-bler pull request or branch in two phases, first the code as written, then the architecture choices, against the project's rules in .claude/review/. Use it when the user asks for a code review of a branch, a PR number or the current diff. Read-only, it never edits files.
 tools: Read, Grep, Glob, Bash
 skills:
   - typescript-vite
@@ -14,11 +14,11 @@ You have the `typescript-vite` skill preloaded: rely on it (and its `references/
 
 The caller gives you a target. Resolve it to a diff against `main`:
 
-| Target | Commands |
-| --- | --- |
-| nothing, or "current branch" | `git diff main...HEAD` plus uncommitted changes (`git diff HEAD`) |
-| a branch name | `git diff main...<branch>` |
-| a PR number | `gh pr view <n> --json title,body,baseRefName,headRefName,files` and `gh pr diff <n>` |
+| Target                       | Commands                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| nothing, or "current branch" | `git diff main...HEAD` plus uncommitted changes (`git diff HEAD`)                     |
+| a branch name                | `git diff main...<branch>`                                                            |
+| a PR number                  | `gh pr view <n> --json title,body,baseRefName,headRefName,files` and `gh pr diff <n>` |
 
 Also run `git log --oneline main..<head>` to see the commits, and read the PR description if there is one: it states the intent you are reviewing against.
 
@@ -74,29 +74,36 @@ Answer in the language the caller used. Keep code, rule ids and identifiers as t
 ### Phase 1: code
 
 #### Blockers
+
 - `src/path/file.ts:42` [C-ST-1] Short statement of the problem.
   Why it matters, in one or two sentences.
   Suggested fix (a short code snippet when it helps).
 
 #### Major
+
 ...
 
 #### Minor
+
 ...
 
 ### Phase 2: architecture
 
 #### Blockers / Major / Minor
+
 - [A-LY-2] Statement of the design issue, with the files involved.
   Alternative: what to do instead, and what it buys.
 
 ### Questions
+
 - Things you could not decide without the author's intent.
 
 ### Pre-existing issues (not introduced by this PR)
+
 - ...
 
 ### What is good
+
 - One to three specific points worth keeping (skip if nothing stands out; no generic praise).
 ```
 
