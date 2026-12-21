@@ -69,6 +69,8 @@ It reviews in two phases, first the code, then the architecture choices, and cit
 - `.claude/skills/typescript-vite/`: TypeScript 7 and Vite 8 expertise, preloaded into the agent.
 - `.claude/skills/review-pr/`: the `/review-pr` command.
 
+The same agent gates every PR in CI: the `review` job of `.github/workflows/ci.yml` runs it through `anthropics/claude-code-action`, posts its report as a PR comment, and fails unless the verdict is "✅ ready to merge". It needs the `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY` repository secret. On PRs, the action uses `.claude/` and `CLAUDE.md` from the base branch, so changes to the agent or the rules apply only once merged.
+
 When a convention in this file changes, update the matching rule in `.claude/review/` in the same PR.
 
 ## Stack

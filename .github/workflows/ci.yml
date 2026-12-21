@@ -73,13 +73,17 @@ jobs:
 
   # Stage 3: code review by the Claude agent (pull requests only).
   #
-  # Contract expected from the agent:
-  #   - no approval -> it posts its remarks as PR comments and the job fails;
+  # Claude Code runs the project's code-reviewer subagent
+  # (.claude/agents/code-reviewer.md) on the PR, posts its report as a PR
+  # comment, then returns whether it approves:
+  #   - no approval -> the remarks are on the PR and the job fails;
   #   - approval    -> the job succeeds and the workflow turns green.
   #
-  # The agent is not wired in yet. Until the repository variable
-  # CLAUDE_REVIEW_ENABLED is set to "true", this job is skipped and does not
-  # block the PR.
+  # Needs one repository secret: CLAUDE_CODE_OAUTH_TOKEN (from
+  # `claude setup-token`) or ANTHROPIC_API_KEY.
+  # On pull requests, the action restores .claude/ and CLAUDE.md from the base
+  # branch: a PR that changes the agent or the rules is reviewed with the
+  # versions on main.
   review:
     name: Claude code review
     needs: [build]
@@ -89,11 +93,70 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      issues: write
+      id-token: write
     steps:
+      - name: Check the Claude credentials
+        env:
+          OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$OAUTH_TOKEN" ] && [ -z "$API_KEY" ]; then
+            echo "::error::Set the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY repository secret to run the Claude review."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # The reviewer's read-only hook runs with bun, and the reviewer may run
+      # typecheck, lint, test and build to check its findings.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - run: bun install --frozen-lockfile
+
       - name: Run the review agent
+        id: review
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            You run in CI to gate this pull request.
+
+            1. Delegate the review to the `code-reviewer` subagent with the Agent tool
+               (subagent_type "code-reviewer"). Its target is PR number
+               ${{ github.event.pull_request.number }}: it must read the diff with `gh pr diff`
+               and `gh pr view`. Ask for the report in English, without nits.
+               Don't review the code yourself.
+            2. Post the subagent's report on the PR, unchanged, with one
+               `gh pr comment ${{ github.event.pull_request.number }} --body-file <file>`.
+               Write the file under /tmp first. Start the comment with the line
+               `<!-- claude-code-review -->`.
+            3. Return the structured output: `approved` is true only when the report's
+               verdict is "✅ ready to merge"; `verdict` is the verdict line as written.
+
+            Never edit files, commit, push, approve, request changes or merge.
+          claude_args: |
+            --allowedTools "Agent,Read,Grep,Glob,Write(//tmp/**),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(bun run typecheck),Bash(bun run lint),Bash(bun run test:*),Bash(bun run build)"
+            --json-schema '{"type":"object","properties":{"approved":{"type":"boolean"},"verdict":{"type":"string"}},"required":["approved","verdict"]}'
+
+      - name: Gate on the review verdict
+        env:
+          RESULT: ${{ steps.review.outputs.structured_output }}
         run: |
-          echo "::error::The Claude review agent is not wired in yet."
-          exit 1
+          if [ -z "$RESULT" ]; then
+            echo "::error::The review agent returned no verdict."
+            exit 1
+          fi
+          verdict=$(echo "$RESULT" | jq -r '.verdict')
+          if [ "$(echo "$RESULT" | jq -r '.approved')" != "true" ]; then
+            echo "::error::The Claude review did not approve this PR: $verdict. See its comment on the PR."
+            exit 1
+          fi
+          echo "Approved by the Claude review: $verdict"
