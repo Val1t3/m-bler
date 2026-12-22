@@ -1,5 +1,5 @@
 import { anyOverlap, computeIssues, isFreeSpot, isOutsideRoom, isValidPlacement, polygonsOverlap } from './collision'
-import { corners, footprintArea, frontEdges, furnitureBox, lShapeOutline, lShapeRects, parts, seatDepthOf } from './furniture'
+import { corners, defaultSeatDepth, footprintArea, frontEdges, furnitureBox, lShapeOutline, lShapeRects, parts, seatDepthOf } from './furniture'
 import { boundingBox, clamp, distance, normalizeDegrees, round1, toWorld, type Point } from './math'
 import { fitOpening, hostLength, openingFits } from './openings'
 import { constrain45, rotationStep, rotationTowards, snapInstance, snapPoint } from './snapping'
@@ -59,6 +59,16 @@ describe('furniture geometry', () => {
     expect(seatDepthOf(box([260, 180, 85], { seatDepth: 95 }))).toBe(95)
     expect(seatDepthOf(box([100, 50, 80], { seatDepth: 500 }))).toBe(50)
     expect(seatDepthOf(box([100, 50, 80], { seatDepth: 2 }))).toBe(10)
+  })
+
+  it.each([
+    [[260, 180, 85], 90],
+    [[100, 50, 80], 25],
+    [[12, 12, 40], 10],
+    [[Number.NaN, 50, 80], 90],
+    [[], 90],
+  ])('gives a piece of %j turned into a corner sofa a seat depth of %i cm', (size, expected) => {
+    expect(defaultSeatDepth(size)).toBe(expected)
   })
 
   it('splits a corner sofa into its back and its return, on either side', () => {

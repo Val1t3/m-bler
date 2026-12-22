@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 
 interface AppShellProps {
   header: ReactNode
@@ -21,7 +22,10 @@ export function AppShell({ header, stage, inspector, status, catalog, inspectorC
       <section aria-label="Workspace" className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2.5 [grid-area:stage]">
         {stage}
       </section>
-      <aside aria-label="Properties" className="panel min-h-0 overflow-auto px-4 pt-3 pb-5 [grid-area:side]">
+      <aside
+        aria-label="Properties"
+        className={cn('panel min-h-0 overflow-auto pt-3 pb-5 [grid-area:side]', inspectorCollapsed ? 'px-2.5' : 'px-4')}
+      >
         {inspector}
       </aside>
       <footer

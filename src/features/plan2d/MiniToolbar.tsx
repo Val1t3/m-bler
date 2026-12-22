@@ -12,13 +12,14 @@ interface MiniToolbarProps {
   bounds: Size
   onRotate: (degrees: number) => void
   onDuplicate: () => void
+  onEdit: () => void
   onRemove: () => void
 }
 
 const buttonClass = 'h-[34px] rounded-full bg-secondary px-3 text-[13px] font-bold shadow-none hover:bg-accent hover:text-accent-foreground'
 
 /** Quick actions on the selected piece of furniture, floating under it on the plan. */
-export function MiniToolbar({ anchor, bounds, onRotate, onDuplicate, onRemove }: MiniToolbarProps) {
+export function MiniToolbar({ anchor, bounds, onRotate, onDuplicate, onEdit, onRemove }: MiniToolbarProps) {
   // Its own width, measured once rendered, keeps it from overflowing the plan's sides.
   const [width, setWidth] = useState(0)
   const { left, top } = toolbarPosition(anchor, bounds, width)
@@ -52,6 +53,9 @@ export function MiniToolbar({ anchor, bounds, onRotate, onDuplicate, onRemove }:
       </Button>
       <Button className={buttonClass} variant="secondary" title="Duplicate (Ctrl+D)" onClick={onDuplicate}>
         Duplicate
+      </Button>
+      <Button className={buttonClass} variant="secondary" title="Edit this furniture in the catalog" onClick={onEdit}>
+        Edit
       </Button>
       <Button className={`${buttonClass} text-destructive hover:text-destructive`} variant="secondary" title="Remove from the room (Delete)" onClick={onRemove}>
         Remove

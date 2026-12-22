@@ -85,6 +85,35 @@ describe('useUiStore', () => {
     expect(ui().selection).toBeNull()
   })
 
+  it('opens and closes one dialog at a time, without saving it', () => {
+    ui().openDialog({ type: 'room' })
+    ui().openDialog({ type: 'new-furniture', template: 2 })
+    expect(ui().dialog).toEqual({ type: 'new-furniture', template: 2 })
+    expect(localStorage.getItem(UI_STORAGE_KEY)).not.toContain('dialog')
+    ui().closeDialog()
+    expect(ui().dialog).toBeNull()
+  })
+
+  it('closes the furniture form when its model disappears', () => {
+    const modelId = useLayoutStore.getState().scene.models[0].id
+    ui().openDialog({ type: 'edit-furniture', modelId })
+    useLayoutStore.getState().updateModel(modelId, { name: 'Renamed' })
+    expect(ui().dialog).not.toBeNull()
+    useLayoutStore.getState().deleteModel(modelId)
+    expect(ui().dialog).toBeNull()
+  })
+
+  it('shows a flash message until it is cleared, unless a newer one replaced it', () => {
+    ui().showFlash('First')
+    const first = ui().flash?.id ?? -1
+    ui().showFlash('First')
+    expect(ui().flash?.id).not.toBe(first)
+    ui().clearFlash(first)
+    expect(ui().flash?.message).toBe('First')
+    ui().clearFlash(ui().flash?.id ?? -1)
+    expect(ui().flash).toBeNull()
+  })
+
   it('saves only the grid size and the folded panels', () => {
     ui().setGridSize(50)
     ui().togglePanel('inspector')

@@ -3,11 +3,12 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { TEMPLATES, createModel, demoScene } from '@/domain/catalog'
 import { FurnitureDraftSchema, FurnitureModelSchema, type FurnitureModel } from '@/domain/furniture-model'
+import { defaultSeatDepth } from '@/domain/geometry/furniture'
 import { snapInstance } from '@/domain/geometry/snapping'
 import { normalizeDegrees, round1 } from '@/domain/geometry/math'
 import { fitOpening, hostLength } from '@/domain/geometry/openings'
 import { parseScene, parseSceneJson } from '@/domain/import'
-import type { Instance } from '@/domain/instance'
+import { PlacementDraftSchema, type Instance } from '@/domain/instance'
 import { isRoomSide } from '@/domain/opening'
 import { RoomDraftSchema, rectangleOutline, roomSize, type Room } from '@/domain/room'
 import { currentLayoutOf, type Scene } from '@/domain/scene'
@@ -45,6 +46,8 @@ export interface LayoutState {
   placeFurniture: (source: PlacementSource, options?: PlaceOptions) => string | undefined
   /** Moves an instance's center to x, y (cm), snapped to `grid` if given. */
   moveInstance: (id: string, x: number, y: number, options?: { grid?: number }) => void
+  /** Places an instance from the inspector: center x, y (cm) and rotation (degrees), each optional. Returns an error message if the input is invalid. */
+  positionInstance: (id: string, input: unknown) => string | undefined
   /** Turns an instance by `degrees` (clockwise on the plan). */
   rotateInstance: (id: string, degrees: number) => void
   /** Copies an instance next to the original. Returns the copy's id. */
@@ -55,7 +58,11 @@ export interface LayoutState {
 
   /** Adds a model from the furniture form, and places one instance if `place` is set. */
   addModel: (input: unknown, options?: PlaceOptions & { place?: boolean }) => AddModelResult
-  /** Edits a model, and so every instance of it; fields absent from `input` keep their value. Returns an error message if the input is invalid. */
+  /**
+   * Edits a model, and so every instance of it; fields absent from `input` keep their value.
+   * A piece that becomes a corner sofa gets a seat depth that fits it, unless `input` sets one.
+   * Returns an error message if the input is invalid.
+   */
   updateModel: (id: string, input: unknown) => string | undefined
   /** Removes a model from the catalog with all its instances, in every layout. */
   deleteModel: (id: string) => void
@@ -189,6 +196,24 @@ export const useLayoutStore = create<LayoutState>()(
           })
         },
 
+        positionInstance: (id, input) => {
+          const draft = PlacementDraftSchema.safeParse(input)
+          if (!draft.success) return firstMessage(draft.error)
+          if (!findInstance(get().scene, id)) return 'This furniture is no longer in the room.'
+          const { x, y, rotation } = draft.data
+          updateInstance(id, (instance) => {
+            const placed = {
+              ...instance,
+              x: x === undefined ? instance.x : round1(x),
+              y: y === undefined ? instance.y : round1(y),
+              rotation: rotation === undefined ? instance.rotation : normalizeDegrees(rotation),
+            }
+            const unchanged = placed.x === instance.x && placed.y === instance.y && placed.rotation === instance.rotation
+            return unchanged ? undefined : placed
+          })
+          return undefined
+        },
+
         rotateInstance: (id, degrees) => {
           if (!Number.isFinite(degrees)) return
           updateInstance(id, (instance) => {
@@ -241,7 +266,12 @@ export const useLayoutStore = create<LayoutState>()(
           const model = scene.models.find((m) => m.id === id)
           if (!model) return 'This furniture no longer exists.'
           const { id: _, ...current } = model
-          const draft = FurnitureDraftSchema.safeParse(typeof input === 'object' && input !== null ? { ...current, ...input } : input)
+          if (typeof input !== 'object' || input === null) return 'Invalid furniture.'
+          const merged = { ...current, ...input }
+          if ('shape' in input && input.shape === 'angle' && model.shape !== 'angle' && !('seatDepth' in input)) {
+            merged.seatDepth = Math.min(model.seatDepth, defaultSeatDepth(Array.isArray(merged.size) ? merged.size : model.size))
+          }
+          const draft = FurnitureDraftSchema.safeParse(merged)
           if (!draft.success) return firstMessage(draft.error)
           // The draft schema carries the form's messages; the model schema stays the reference of what is stored.
           const updated = FurnitureModelSchema.safeParse({ ...model, ...draft.data, color: draft.data.color ?? model.color })

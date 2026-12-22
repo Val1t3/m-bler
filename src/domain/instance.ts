@@ -13,3 +13,20 @@ export const InstanceSchema = z.object({
 })
 
 export type Instance = z.infer<typeof InstanceSchema>
+
+const NUMBER_MESSAGE = 'Enter a number.'
+
+/**
+ * What the inspector sends to place an instance: its center in cm and its rotation in
+ * degrees, each optional. The messages are shown to the user; the rotation is brought
+ * back into [0, 360) by the store.
+ */
+export const PlacementDraftSchema = z
+  .object({
+    x: z.number({ error: NUMBER_MESSAGE }),
+    y: z.number({ error: NUMBER_MESSAGE }),
+    rotation: z.number({ error: NUMBER_MESSAGE }),
+  })
+  .partial()
+
+export type PlacementDraft = z.input<typeof PlacementDraftSchema>

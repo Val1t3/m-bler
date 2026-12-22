@@ -43,6 +43,26 @@ export interface CatalogDrag {
   target: { x: number; y: number } | null
 }
 
+/**
+ * The dialog to show, if any. Several features open the same dialog (the furniture form from
+ * the catalog, the plan and the inspector), and features never import each other, so the
+ * request lives here and the dialogs feature renders it.
+ */
+export type DialogRequest =
+  | { type: 'room' }
+  | { type: 'export' }
+  /** A new piece of furniture, blank or prefilled from TEMPLATES[template]. */
+  | { type: 'new-furniture'; template?: number }
+  /** Edit a model of the catalog. */
+  | { type: 'edit-furniture'; modelId: string }
+
+/** A short message shown in the status bar, e.g. a warning after an action. */
+export interface Flash {
+  message: string
+  /** Changes with every message, so that showing the same text again restarts its timer. */
+  id: number
+}
+
 const isGridSize = (size: number): size is GridSize => (GRID_SIZES as readonly number[]).includes(size)
 
 /** The saved preferences, validated on load like any data from localStorage. */
@@ -67,6 +87,8 @@ interface UiState {
   catalogDrag: CatalogDrag | null
   /** Bumped by "Recenter": the plan (and later the 3D view) fit the room again when it changes. */
   fitRequest: number
+  dialog: DialogRequest | null
+  flash: Flash | null
 
   select: (selection: Selection | null) => void
   setTool: (tool: Tool) => void
@@ -85,6 +107,11 @@ interface UiState {
   setCatalogDropTarget: (target: { x: number; y: number } | null) => void
   /** Ends (or cancels) the catalog drag; the caller places the piece first if it was dropped. */
   endCatalogDrag: () => void
+  openDialog: (dialog: DialogRequest) => void
+  closeDialog: () => void
+  showFlash: (message: string) => void
+  /** Hides the flash message, unless another one replaced it in the meantime. */
+  clearFlash: (id: number) => void
 }
 
 export const useUiStore = create<UiState>()(
@@ -100,6 +127,8 @@ export const useUiStore = create<UiState>()(
       collapsedPanels: { inspector: false, catalog: false },
       catalogDrag: null,
       fitRequest: 0,
+      dialog: null,
+      flash: null,
 
       select: (selection) => set({ selection }),
       setTool: (tool) => set({ tool }),
@@ -128,6 +157,10 @@ export const useUiStore = create<UiState>()(
           return { catalogDrag: { ...s.catalogDrag, target } }
         }),
       endCatalogDrag: () => set({ catalogDrag: null }),
+      openDialog: (dialog) => set({ dialog }),
+      closeDialog: () => set({ dialog: null }),
+      showFlash: (message) => set((s) => ({ flash: { message, id: (s.flash?.id ?? 0) + 1 } })),
+      clearFlash: (id) => set((s) => (s.flash?.id === id ? { flash: null } : s)),
     }),
     {
       name: UI_STORAGE_KEY,
@@ -142,8 +175,10 @@ export const useUiStore = create<UiState>()(
   ),
 )
 
-// An undo, a removal or an import can delete the selected item: drop the selection then.
+// An undo, a removal or an import can delete the selected item, or the model being edited:
+// drop the selection, or close the dialog, then.
 useLayoutStore.subscribe(({ scene }) => {
-  const { selection } = useUiStore.getState()
+  const { selection, dialog } = useUiStore.getState()
   if (selection && !selectionExists(scene, selection)) useUiStore.setState({ selection: null })
+  if (dialog?.type === 'edit-furniture' && !scene.models.some((m) => m.id === dialog.modelId)) useUiStore.setState({ dialog: null })
 })
