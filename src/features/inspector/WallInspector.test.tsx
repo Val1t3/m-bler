@@ -64,6 +64,14 @@ describe('WallInspector', () => {
     expect(screen.getByLabelText('Bulge (cm)')).toHaveValue(50)
   })
 
+  it('rounds the bulge of a diagonal wall bent as far as it goes', () => {
+    const id = useLayoutStore.getState().addWall('curved', [0, 0], [200, 300]) ?? ''
+    useLayoutStore.getState().updateWall(id, { bulge: 360.6 })
+    useUiStore.getState().select({ kind: 'wall', id })
+    render(<InspectorPanel />)
+    expect(screen.getByLabelText('Bulge (cm)')).toHaveValue(360.6)
+  })
+
   it('counts the furniture that overlaps the wall', () => {
     showWall('full')
     expect(screen.queryByText(/this wall\./)).not.toBeInTheDocument()

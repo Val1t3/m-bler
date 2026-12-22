@@ -104,7 +104,7 @@ export function WallInspector({ wallId }: { wallId: string }) {
             />
           )}
           {curved && (
-            <Field label="Bulge (cm)" type="number" step={1} value={effectiveBulge(wall)} onCommit={(t) => edit({ bulge: parseNumberInput(t) })} />
+            <Field label="Bulge (cm)" type="number" step={1} value={round1(effectiveBulge(wall))} onCommit={(t) => edit({ bulge: parseNumberInput(t) })} />
           )}
         </div>
         <p className={noteClass}>{NOTES[wall.type]}</p>
