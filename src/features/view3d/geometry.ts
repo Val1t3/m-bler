@@ -129,7 +129,7 @@ export const CAMERA_LIMITS = { distance: { min: 1, max: 120 }, polar: { min: 0.1
 const DEFAULT_AZIMUTH = 0.95
 const DEFAULT_POLAR = 0.9
 
-/** Share of the view, from its center to its edges, that the floor may fill. */
+/** Share of the view, from its center to its edges, that the floor and the uncut walls may fill. */
 const FIT_MARGIN = 0.92
 
 /**

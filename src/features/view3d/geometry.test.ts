@@ -104,16 +104,17 @@ describe('outer walls', () => {
 
 describe('fitCamera', () => {
   it.each([
-    [500, 400, 1.6],
-    [300, 300, 1.6],
-    [500, 400, 0.6],
-    [1200, 200, 1],
-    [50, 50, 1.6],
-    [2000, 2000, 1.6],
-    [2000, 2000, 0.65],
-    [3000, 3000, 1],
-  ])('sees the whole floor and the uncut walls of a %d × %d cm room in a view of aspect %d', (length, width, aspect) => {
-    const { position, target } = fitCamera({ length, width, height: 250 }, aspect)
+    [500, 400, 250, 1.6],
+    [300, 300, 250, 1.6],
+    [300, 300, 600, 1.6],
+    [500, 400, 250, 0.6],
+    [1200, 200, 250, 1],
+    [50, 50, 250, 1.6],
+    [2000, 2000, 250, 1.6],
+    [2000, 2000, 250, 0.65],
+    [3000, 3000, 250, 1],
+  ])('sees the whole floor and the uncut walls of a %d × %d cm room, %d cm high, in a view of aspect %d', (length, width, height, aspect) => {
+    const { position, target } = fitCamera({ length, width, height }, aspect)
     const camera = new PerspectiveCamera(CAMERA_FOV, aspect, 0.05, 300)
     camera.position.copy(position)
     camera.lookAt(target)
@@ -121,7 +122,7 @@ describe('fitCamera', () => {
     const [topLeft, topRight, bottomRight, bottomLeft] = rectangleOutline(length, width)
     const floor = [topLeft, topRight, bottomRight, bottomLeft].map(([x, y]) => toScene(x, y))
     // The two walls near the camera, which meet at the bottom right, are cut.
-    const wallTops = [topLeft, topRight, bottomLeft].map(([x, y]) => toScene(x, y, 250))
+    const wallTops = [topLeft, topRight, bottomLeft].map(([x, y]) => toScene(x, y, height))
     for (const point of [...floor, ...wallTops]) {
       const p = new Vector3(...point).project(camera)
       expect(Math.abs(p.x)).toBeLessThan(1)
