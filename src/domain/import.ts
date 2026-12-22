@@ -3,11 +3,11 @@ import { safeColor } from '@/lib/color'
 import { createId } from '@/lib/ids'
 import { CATEGORIES } from './catalog'
 import { CategorySchema, ShapeSchema, type Category } from './furniture-model'
-import { normalizeDegrees } from './geometry/math'
+import { distance, normalizeDegrees } from './geometry/math'
 import { fitOpening, hostLength } from './geometry/openings'
 import { MIN_OPENING_WIDTH, ROOM_SIDES } from './opening'
 import { ROOM_LIMITS, rectangleOutline, roomSize } from './room'
-import { HALF_WALL_HEIGHT, WallTypeSchema, type WallType } from './wall'
+import { HALF_WALL_HEIGHT, WALL_LIMITS, WallTypeSchema, type WallType } from './wall'
 import { SceneSchema, type Scene } from './scene'
 
 export type ImportResult = { ok: true; scene: Scene } | { ok: false; error: string }
@@ -77,15 +77,16 @@ function normalizeModel(raw: Raw) {
 function normalizeWall(raw: Raw) {
   const a = point(raw.a)
   const b = point(raw.b)
-  if (!a || !b) return null
+  // A wall without length cannot be drawn or selected: drop it.
+  if (!a || !b || distance(a, b) < 1) return null
   const type: WallType = WallTypeSchema.safeParse(raw.type).data ?? 'full'
   return {
     id: cleanId(raw.id, 'w'),
     type,
     a,
     b,
-    thickness: clampNum(raw.thickness ?? raw.t, 10, 2, 60),
-    height: clampNum(raw.height ?? raw.h, HALF_WALL_HEIGHT, 1, 600),
+    thickness: clampNum(raw.thickness ?? raw.t, 10, WALL_LIMITS.thickness.min, WALL_LIMITS.thickness.max),
+    height: clampNum(raw.height ?? raw.h, HALF_WALL_HEIGHT, WALL_LIMITS.height.min, WALL_LIMITS.height.max),
     bulge: type === 'curved' ? num(raw.bulge, 0) : 0,
   }
 }

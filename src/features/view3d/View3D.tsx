@@ -7,12 +7,13 @@ import { useUiStore } from '@/store/ui-store'
 import { CameraRig } from './CameraRig'
 import { Furniture3D } from './Furniture3D'
 import { CAMERA_FOV } from './geometry'
+import { InteriorWall3D } from './InteriorWall3D'
 import { Lights } from './Lights'
 import { Room3D } from './Room3D'
 import { useSceneColors } from './useSceneColors'
 import { isWebglAvailable } from './webgl'
 
-/** A click beside the furniture clears the selection, unless it comes from a pan (Shift, right button). */
+/** A click beside the furniture and the interior walls clears the selection, unless it comes from a pan (Shift, right button). */
 function onPointerMissed(e: MouseEvent) {
   if (e.type === 'click' && !e.shiftKey) useUiStore.getState().select(null)
 }
@@ -24,6 +25,7 @@ export function View3D() {
   const models = useLayoutStore(selectModels)
   const issues = useLayoutStore(selectIssues)
   const selectedId = useUiStore((s) => (s.selection?.kind === 'furniture' ? s.selection.id : undefined))
+  const selectedWallId = useUiStore((s) => (s.selection?.kind === 'wall' ? s.selection.id : undefined))
   const fitRequest = useUiStore((s) => s.fitRequest)
   const colors = useSceneColors()
   const [available] = useState(isWebglAvailable)
@@ -50,6 +52,9 @@ export function View3D() {
         <CameraRig length={length} width={width} height={room.height} fitRequest={fitRequest} />
         <Lights room={{ length, width, height: room.height }} colors={colors} />
         <Room3D room={room} colors={colors} />
+        {room.walls.map((wall) => (
+          <InteriorWall3D key={wall.id} wall={wall} roomHeight={room.height} selected={wall.id === selectedWallId} colors={colors} />
+        ))}
         {instances.map((instance) => {
           const model = modelsById.get(instance.modelId)
           return model ? (

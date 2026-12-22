@@ -2,7 +2,8 @@ import { PerspectiveCamera, Vector3, type BufferGeometry } from 'three'
 import { corners } from '@/domain/geometry/furniture'
 import type { FurnitureModel } from '@/domain/furniture-model'
 import { OUTER_WALL_THICKNESS, rectangleOutline } from '@/domain/room'
-import { CAMERA_FOV, CAMERA_LIMITS, fitCamera, furnitureGeometry, hidesRoom, outerWallGeometry, outerWalls, toScene, toSceneRotation } from './geometry'
+import type { Wall } from '@/domain/wall'
+import { CAMERA_FOV, CAMERA_LIMITS, fitCamera, furnitureGeometry, hidesRoom, interiorWallGeometry, outerWallGeometry, outerWalls, toScene, toSceneRotation } from './geometry'
 
 type Shape = Pick<FurnitureModel, 'size' | 'shape' | 'seatDepth' | 'returnSide'>
 
@@ -133,5 +134,38 @@ describe('fitCamera', () => {
   it('stays within the camera limits in the largest room', () => {
     const { position, target } = fitCamera({ length: 3000, width: 3000, height: 250 }, 0.3)
     expect(position.distanceTo(target)).toBeCloseTo(CAMERA_LIMITS.distance.max)
+  })
+})
+
+describe('interiorWallGeometry', () => {
+  const wall: Wall = { id: 'w', type: 'full', a: [100, 200], b: [300, 200], thickness: 10, height: 110, bulge: 0 }
+
+  /** Volume in m³ enclosed by the faces, from the signed volume of each triangle with the floor: only right if they all face outwards. */
+  function volume(geometry: BufferGeometry): number {
+    const p = geometry.getAttribute('position')
+    let sum = 0
+    for (let k = 0; k < p.count; k += 3) {
+      const [a, b, c] = [k, k + 1, k + 2].map((n) => new Vector3().fromBufferAttribute(p, n))
+      sum += a.dot(b.cross(c)) / 6
+    }
+    return sum
+  }
+
+  it('stands from end to end, up to the ceiling for a full wall and to its own height otherwise', () => {
+    expect(bounds(interiorWallGeometry(wall, 250))).toEqual({ x: [100, 300], y: [0, 250], z: [195, 205] })
+    expect(bounds(interiorWallGeometry({ ...wall, type: 'half' }, 250))).toEqual({ x: [100, 300], y: [0, 110], z: [195, 205] })
+  })
+
+  it('follows the arc of a curved wall, on the side of its bulge', () => {
+    const { z } = bounds(interiorWallGeometry({ ...wall, type: 'curved', bulge: 50 }, 250))
+    expect(z[1]).toBeCloseTo(255, 0)
+    expect(bounds(interiorWallGeometry({ ...wall, type: 'curved', bulge: -50 }, 250)).z[0]).toBeCloseTo(145, 0)
+  })
+
+  it('has all its faces turned outwards', () => {
+    expect(volume(interiorWallGeometry(wall, 250))).toBeCloseTo(2 * 0.1 * 2.5)
+    // An arc of 180° and 1 m of radius.
+    expect(volume(interiorWallGeometry({ ...wall, type: 'curved', height: 100, bulge: 100 }, 250))).toBeCloseTo(Math.PI * 0.1, 2)
+    expect(volume(interiorWallGeometry({ ...wall, type: 'curved', height: 100, bulge: -100 }, 250))).toBeCloseTo(Math.PI * 0.1, 2)
   })
 })

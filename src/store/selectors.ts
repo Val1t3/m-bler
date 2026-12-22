@@ -1,10 +1,13 @@
 import { TEMPLATE_PREVIEWS, type ModelPreview } from '@/domain/catalog'
 import type { FurnitureModel } from '@/domain/furniture-model'
-import { computeIssues, type Issue } from '@/domain/geometry/collision'
+import { computeIssues, countOverlapping, type Issue } from '@/domain/geometry/collision'
+import type { Polygon } from '@/domain/geometry/math'
 import { freeFloorArea } from '@/domain/geometry/stats'
+import { wallQuads } from '@/domain/geometry/walls'
 import type { Instance } from '@/domain/instance'
 import { roomSize, type Room } from '@/domain/room'
 import { currentLayoutOf, type Layout, type Scene } from '@/domain/scene'
+import type { Wall } from '@/domain/wall'
 import type { LayoutState, PlacementSource } from './layout-store'
 import type { Selection } from './ui-store'
 
@@ -55,11 +58,30 @@ export const selectPlacementPreview =
     return 'template' in source ? TEMPLATE_PREVIEWS[source.template] : s.scene.models.find((m) => m.id === source.modelId)
   }
 
+/** An interior wall by id. */
+export const selectWall =
+  (id: string | undefined) =>
+  (s: SceneState): Wall | undefined =>
+    id === undefined ? undefined : s.scene.room.walls.find((w) => w.id === id)
+
+const wallObstaclesOf = memoizeLast((walls: readonly Wall[]): Polygon[] => walls.flatMap(wallQuads))
+
+/** The interior walls as convex polygons that the furniture must not overlap. */
+export const selectWallObstacles = (s: SceneState): Polygon[] => wallObstaclesOf(s.scene.room.walls)
+
+/** Number of pieces of furniture of the current layout that overlap a wall. */
+export const selectWallOverlaps =
+  (id: string) =>
+  (s: SceneState): number => {
+    const wall = selectWall(id)(s)
+    return wall ? countOverlapping(wallQuads(wall), selectInstances(s), s.scene.models) : 0
+  }
+
 const issuesOf = memoizeLast((instances: readonly Instance[], models: readonly FurnitureModel[], room: Room) =>
-  computeIssues({ instances, models, room: roomSize(room) }),
+  computeIssues({ instances, models, room: roomSize(room), obstacles: wallObstaclesOf(room.walls) }),
 )
 
-/** Problems of the furniture in the current layout, by instance id (out of the room, overlapping). */
+/** Problems of the furniture in the current layout, by instance id (out of the room, overlapping furniture or a wall). */
 export const selectIssues = (s: SceneState): ReadonlyMap<string, Issue> =>
   issuesOf(selectInstances(s), s.scene.models, s.scene.room)
 

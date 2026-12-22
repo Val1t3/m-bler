@@ -5,20 +5,22 @@ import { TEMPLATES, createModel, demoScene } from '@/domain/catalog'
 import { FurnitureDraftSchema, FurnitureModelSchema, type FurnitureModel } from '@/domain/furniture-model'
 import { defaultSeatDepth } from '@/domain/geometry/furniture'
 import { snapInstance } from '@/domain/geometry/snapping'
-import { normalizeDegrees, round1 } from '@/domain/geometry/math'
+import { clamp, normalizeDegrees, round1, type Point } from '@/domain/geometry/math'
 import { fitOpening, hostLength } from '@/domain/geometry/openings'
+import { createWall, moveWallTo, wallLength, withWallLength, withWallType } from '@/domain/geometry/walls'
 import { parseScene, parseSceneJson } from '@/domain/import'
 import { PlacementDraftSchema, type Instance } from '@/domain/instance'
-import { isRoomSide } from '@/domain/opening'
+import { MIN_OPENING_WIDTH, isRoomSide } from '@/domain/opening'
 import { RoomDraftSchema, rectangleOutline, roomSize, type Room } from '@/domain/room'
 import { currentLayoutOf, type Scene } from '@/domain/scene'
+import { WALL_LENGTH_MESSAGE, WALL_LIMITS, WallDraftSchema, type Wall, type WallType } from '@/domain/wall'
 import { createId } from '@/lib/ids'
 import { emptyHistory, record, redo, undo, type History } from './history'
 
 /** localStorage key of the saved scene. Bump the suffix if the saved format ever changes incompatibly. */
 export const SCENE_STORAGE_KEY = 'mobler-scene-v1'
 
-/** Offset of a duplicated piece of furniture from the original, in cm on both axes. */
+/** Offset of a duplicated piece of furniture or wall from the original, in cm on both axes. */
 export const DUPLICATE_OFFSET = 20
 
 /** What to place: a model of the catalog, or a template (index in TEMPLATES) that becomes a new model. */
@@ -71,6 +73,22 @@ export interface LayoutState {
   createRoom: (input: unknown, options?: { clearFurniture?: boolean }) => string | undefined
   /** Changes the room's name or dimensions; windows on its sides are moved back inside them. Returns an error message if the input is invalid. */
   updateRoom: (input: unknown) => string | undefined
+  /** Builds an interior wall from `a` to `b` (cm). Returns its id, or undefined if it is too short or too long. */
+  addWall: (type: WallType, a: Point, b: Point) => string | undefined
+  /** Moves a whole wall so that it starts at x, y (cm). */
+  moveWall: (id: string, x: number, y: number) => void
+  /**
+   * Edits a wall; fields absent from `input` keep their value, and a new type brings its default
+   * height and bulge. The windows of a wall that gets shorter are moved back inside it.
+   * Returns an error message if the input is invalid.
+   */
+  updateWall: (id: string, input: unknown) => string | undefined
+  /** Curves a curved wall to its other side. */
+  flipWall: (id: string) => void
+  /** Copies a wall next to the original, without its windows. Returns the copy's id. */
+  duplicateWall: (id: string) => string | undefined
+  /** Removes a wall with its windows. */
+  deleteWall: (id: string) => void
   /** Replaces the scene with an imported one (JSON text or parsed data). Returns an error message if it cannot be read. */
   importScene: (input: unknown) => string | undefined
 
@@ -123,6 +141,21 @@ const templateModel = (index: number): FurnitureModel | undefined => {
   return template && createModel(template)
 }
 
+const findWall = (scene: Scene, id: string): Wall | undefined => scene.room.walls.find((w) => w.id === id)
+
+const samePoint = (a: Point, b: Point): boolean => a[0] === b[0] && a[1] === b[1]
+
+/** True if two versions of a wall hold the same values. */
+const sameWall = (a: Wall, b: Wall): boolean =>
+  a.type === b.type &&
+  a.thickness === b.thickness &&
+  a.height === b.height &&
+  a.bulge === b.bulge &&
+  samePoint(a.a, b.a) &&
+  samePoint(a.b, b.b)
+
+const isWallLength = (length: number): boolean => length >= WALL_LIMITS.length.min && length <= WALL_LIMITS.length.max
+
 const COPY_SUFFIX = ' (copy)'
 /** Name of a detached copy, cut so that it stays within the schema's 60 characters. */
 const copyName = (name: string) => name.slice(0, 60 - COPY_SUFFIX.length) + COPY_SUFFIX
@@ -168,6 +201,17 @@ export const useLayoutStore = create<LayoutState>()(
         const updated = instance && update(instance, scene)
         if (!updated) return
         commit(withInstances(scene, (instances) => instances.map((i) => (i.id === id ? updated : i))))
+      }
+
+      /** Replaces a wall by its new version, if it changed, and keeps its windows inside it. */
+      const commitWall = (previous: Wall, wall: Wall): void => {
+        if (sameWall(previous, wall)) return
+        const { scene, gestureStart } = get()
+        // During a drag, the windows are fitted from where they were when it began: a wall made
+        // shorter then longer again in one gesture gives them their size back.
+        const initial = new Map(gestureStart?.room.openings.map((o) => [o.id, o]))
+        const openings = scene.room.openings.map((o) => (o.host === wall.id ? fitOpening(initial.get(o.id) ?? o, wallLength(wall)) : o))
+        commit({ ...scene, room: { ...scene.room, openings, walls: scene.room.walls.map((w) => (w === previous ? wall : w)) } })
       }
 
       return {
@@ -321,6 +365,73 @@ export const useLayoutStore = create<LayoutState>()(
           })
           commit({ ...scene, room: { ...scene.room, name, outline, height, openings } })
           return undefined
+        },
+
+        addWall: (type, a, b) => {
+          const { scene } = get()
+          const wall = createWall(type, [round1(a[0]), round1(a[1])], [round1(b[0]), round1(b[1])], scene.room.height)
+          if (!isWallLength(wallLength(wall))) return undefined
+          commit({ ...scene, room: { ...scene.room, walls: [...scene.room.walls, wall] } })
+          return wall.id
+        },
+
+        moveWall: (id, x, y) => {
+          const wall = findWall(get().scene, id)
+          if (wall && Number.isFinite(x) && Number.isFinite(y)) commitWall(wall, moveWallTo(wall, [x, y]))
+        },
+
+        updateWall: (id, input) => {
+          const parsed = WallDraftSchema.safeParse(input)
+          if (!parsed.success) return firstMessage(parsed.error)
+          const { scene, gestureStart } = get()
+          const { room } = scene
+          const wall = findWall(scene, id)
+          if (!wall) return 'This wall no longer exists.'
+          const { type = wall.type, a = wall.a, b = wall.b, length, bulge, ...rest } = parsed.data
+          const hasWindows = room.openings.some((o) => o.host === id)
+          if (type !== 'full' && hasWindows) return 'Remove the windows of this wall first: only full walls can hold them.'
+
+          const ends = { ...wall, a: [round1(a[0]), round1(a[1])], b: [round1(b[0]), round1(b[1])] } satisfies Wall
+          const sized = length === undefined ? ends : withWallLength(ends, length)
+          const newLength = wallLength(sized)
+          // An imported wall may be out of the limits: its other fields can still be edited.
+          if (newLength !== wallLength(wall)) {
+            // `length` was checked by the draft; rounding the end can take it a hair out of the limits.
+            if (length === undefined && !isWallLength(newLength)) return WALL_LENGTH_MESSAGE
+            if (hasWindows && newLength < MIN_OPENING_WIDTH) return `A wall with windows must be at least ${MIN_OPENING_WIDTH} cm long.`
+          }
+
+          const typed = { ...withWallType(sized, type, room.height), ...rest }
+          const limit = Math.round(newLength)
+          if (bulge !== undefined && Math.abs(bulge) > Math.max(limit, newLength)) return `The bulge must be between -${limit} and ${limit} cm.`
+          // Like the windows (see commitWall), a curve flattened by a shorter wall comes back within the same drag.
+          const before = gestureStart ? findWall(gestureStart, id) : undefined
+          const kept = before?.type === 'curved' ? before.bulge : typed.bulge
+          commitWall(wall, { ...typed, bulge: type === 'curved' ? round1(clamp(bulge ?? kept, -newLength, newLength)) : 0 })
+          return undefined
+        },
+
+        flipWall: (id) => {
+          const wall = findWall(get().scene, id)
+          // A straight wall has no other side (and -0 is not a change).
+          if (wall && wall.bulge !== 0) commitWall(wall, { ...wall, bulge: -wall.bulge })
+        },
+
+        duplicateWall: (id) => {
+          const { scene } = get()
+          const wall = findWall(scene, id)
+          if (!wall) return undefined
+          const copy = { ...moveWallTo(wall, [wall.a[0] + DUPLICATE_OFFSET, wall.a[1] + DUPLICATE_OFFSET]), id: createId('w') }
+          commit({ ...scene, room: { ...scene.room, walls: [...scene.room.walls, copy] } })
+          return copy.id
+        },
+
+        deleteWall: (id) => {
+          const { scene } = get()
+          if (!findWall(scene, id)) return
+          const walls = scene.room.walls.filter((w) => w.id !== id)
+          const openings = scene.room.openings.filter((o) => o.host !== id)
+          commit({ ...scene, room: { ...scene.room, walls, openings } })
         },
 
         importScene: (input) => {

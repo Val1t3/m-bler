@@ -1,11 +1,12 @@
 const SHORTCUTS: readonly [keys: string, action: string][] = [
   ['Arrows', 'move by 1 cm (Shift: one grid square)'],
-  [', and ;', 'rotate by 15° (R too, Shift+R: 90°)'],
+  [', and ;', 'rotate the furniture by 15° (R too, Shift+R: 90°)'],
   ['Ctrl+D', 'duplicate'],
   ['Delete', 'remove from the room'],
   ['Ctrl+Z', 'undo (Ctrl+Shift+Z: redo)'],
-  ['Escape', 'deselect'],
-  ['Alt', 'move without snapping'],
+  ['Escape', 'back to the select tool, then deselect'],
+  ['Alt', 'move or draw without snapping'],
+  ['Shift', 'draw a wall at 45° angles'],
 ]
 
 /** The keyboard shortcuts of the plan, as listed in the room inspector. */

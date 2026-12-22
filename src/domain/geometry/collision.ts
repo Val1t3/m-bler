@@ -89,6 +89,15 @@ export function computeIssues({ instances, models, room, obstacles = [] }: Issue
   return issues
 }
 
+/** Number of placed pieces of furniture that overlap the obstacles, such as the segments of one wall. */
+export function countOverlapping(obstacles: Polygon[], instances: readonly Instance[], models: readonly FurnitureModel[]): number {
+  const byId = new Map(models.map((m) => [m.id, m]))
+  return instances.filter((i) => {
+    const m = byId.get(i.modelId)
+    return m !== undefined && anyOverlap(parts(i, m), obstacles)
+  }).length
+}
+
 /** True if a piece of furniture could be dropped here without any problem (for the drag ghost). */
 export function isValidPlacement(
   candidate: Polygon[],

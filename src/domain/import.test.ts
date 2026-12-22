@@ -142,6 +142,13 @@ describe('parseScene repairs references', () => {
     expect(scene.currentLayout).toBe('l1')
   })
 
+  it('drops a wall without length', () => {
+    const input = structuredClone(artifactExport)
+    input.room.walls[0].b = [...input.room.walls[0].a]
+    input.room.walls[0].id = 'dot'
+    expect(parse(input).room.walls.map((w) => w.id)).not.toContain('dot')
+  })
+
   it('renames a wall whose id is a room side', () => {
     const input = base()
     input.room.walls[0].id = 'e1'

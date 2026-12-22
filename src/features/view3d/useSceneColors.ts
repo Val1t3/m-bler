@@ -3,6 +3,7 @@ import { useThemeColors } from '@/lib/theme-colors'
 /** Theme tokens of src/index.css that the 3D view draws with. */
 const TOKENS = {
   wall: '--view3d-wall',
+  partition: '--view3d-partition',
   edge: '--view3d-edge',
   selected: '--view3d-selected',
   conflict: '--destructive',
