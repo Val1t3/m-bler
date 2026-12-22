@@ -159,9 +159,9 @@ describe('collisions', () => {
       obstacles: [square(240, 190, 20)],
     })
     expect(Object.fromEntries(issues)).toEqual({
-      a: { out: false, hit: true, wall: false },
-      b: { out: true, hit: true, wall: false },
-      c: { out: false, hit: false, wall: true },
+      a: { out: false, hit: true, wall: false, door: false },
+      b: { out: true, hit: true, wall: false, door: false },
+      c: { out: false, hit: false, wall: true, door: false },
     })
   })
 
@@ -189,6 +189,21 @@ describe('collisions', () => {
     // Turned a quarter, the 100 cm side no longer fits between the top wall and y = 40.
     expect(isFreeSpot({ x: 200, y: 40, rotation: 90 }, m, scene)).toBe(false)
     expect(isFreeSpot({ x: 200, y: 200, rotation: 0 }, m, { ...scene, obstacles: [square(240, 190, 20)] })).toBe(false)
+    expect(isFreeSpot({ x: 200, y: 200, rotation: 0 }, m, { ...scene, doorways: [square(240, 190, 20)] })).toBe(false)
+  })
+
+  it('reports the furniture in the way of a door', () => {
+    const m = box([100, 50, 80])
+    const issues = computeIssues({
+      room: { length: 300, width: 300 },
+      models: [m],
+      instances: [
+        { id: 'a', modelId: 'm', x: 50, y: 25, rotation: 0 },
+        { id: 'b', modelId: 'm', x: 200, y: 200, rotation: 0 },
+      ],
+      doorways: [square(80, 0, 80)],
+    })
+    expect(Object.fromEntries(issues)).toEqual({ a: { out: false, hit: false, wall: false, door: true } })
   })
 })
 

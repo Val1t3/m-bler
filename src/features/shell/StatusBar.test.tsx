@@ -44,7 +44,7 @@ describe('StatusBar', () => {
     expect(screen.queryByText(/interior wall/)).not.toBeInTheDocument()
   })
 
-  it('flags conflicts and shows the walls and windows once there are some', () => {
+  it('flags conflicts and shows the walls, windows and doors once there are some', () => {
     const scene = testScene()
     const [first, ...others] = scene.layouts[0].instances
     useLayoutStore.setState({
@@ -53,7 +53,10 @@ describe('StatusBar', () => {
         room: {
           ...scene.room,
           walls: [{ id: 'w', type: 'full', a: [0, 100], b: [100, 100], thickness: 10, height: 250, bulge: 0 }],
-          openings: [{ id: 'o', type: 'window', host: 'e0', position: 100, width: 80, height: 120, sill: 90 }],
+          openings: [
+            { id: 'o', type: 'window', host: 'e0', position: 100, width: 80, height: 120, sill: 90 },
+            { id: 'd', type: 'door', host: 'e1', position: 100, width: 83, height: 204, sill: 0, hinge: 'start', swing: 'left' },
+          ],
         },
         layouts: [{ ...scene.layouts[0], instances: [{ ...first, x: -100 }, ...others] }],
       },
@@ -62,6 +65,7 @@ describe('StatusBar', () => {
     expect(screen.getByText(/in conflict/)).toHaveTextContent('1 in conflict')
     expect(screen.getByText(/interior wall/)).toHaveTextContent('1 interior wall')
     expect(screen.getByText(/window/)).toHaveTextContent('1 window')
+    expect(screen.getByText(/door/)).toHaveTextContent('1 door')
   })
 
   it('says "piece" for a single one', () => {

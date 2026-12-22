@@ -80,6 +80,7 @@ export function FurnitureInspector({ instanceId }: { instanceId: string }) {
       {issue?.out && <p className={WARNING_CLASS}>Goes past the walls of the room.</p>}
       {issue?.hit && <p className={WARNING_CLASS}>Overlaps another piece of furniture.</p>}
       {issue?.wall && <p className={WARNING_CLASS}>Overlaps an interior wall.</p>}
+      {issue?.door && <p className={WARNING_CLASS}>Blocks a door: it cannot open fully.</p>}
       <p className="my-2 rounded-[14px] bg-secondary px-3 py-2 text-sm">
         Distance to the walls (cm):{' '}
         {distances.map(([side, gap], k) => (

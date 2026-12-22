@@ -18,8 +18,8 @@ export type Layout = z.infer<typeof LayoutSchema>
 /**
  * Everything that is saved and exported: the room, the furniture catalog and the layouts.
  * Besides the shape of each field, it checks that ids are unique and that every
- * reference resolves: an instance's model, the current layout, a window's host
- * (a room side `e0`–`e3` or an interior full wall), that each window fits in its host, and
+ * reference resolves: an instance's model, the current layout, the host of a window or a door
+ * (a room side `e0`–`e3` or an interior full wall), that each of them fits in its host, and
  * that the interior walls stay in the room.
  */
 export const SceneSchema = z
@@ -80,7 +80,7 @@ export const SceneSchema = z
       } else if (!openingFits(opening, length)) {
         ctx.addIssue({
           code: 'custom',
-          message: `The window does not fit in its ${Math.round(length)} cm wall`,
+          message: `The ${opening.type} does not fit in its ${Math.round(length)} cm wall`,
           path: ['room', 'openings', k, 'position'],
         })
       }

@@ -30,7 +30,8 @@ export function StatusBar() {
   const placed = useLayoutStore((s) => selectInstances(s).length)
   const conflicts = useLayoutStore(selectConflictCount)
   const walls = useLayoutStore((s) => selectRoom(s).walls.length)
-  const windows = useLayoutStore((s) => selectRoom(s).openings.length)
+  const windows = useLayoutStore((s) => selectRoom(s).openings.filter((o) => o.type === 'window').length)
+  const doors = useLayoutStore((s) => selectRoom(s).openings.filter((o) => o.type === 'door').length)
   const free = useLayoutStore(selectFreeFloorArea)
   const area = useLayoutStore((s) => floorArea(roomSize(selectRoom(s))))
   const flash = useUiStore((s) => s.flash)
@@ -61,6 +62,11 @@ export function StatusBar() {
       {windows > 0 && (
         <Counter>
           <b>{windows}</b> {plural(windows, 'window')}
+        </Counter>
+      )}
+      {doors > 0 && (
+        <Counter>
+          <b>{doors}</b> {plural(doors, 'door')}
         </Counter>
       )}
       <Counter>

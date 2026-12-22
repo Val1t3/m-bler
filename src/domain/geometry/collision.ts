@@ -45,11 +45,12 @@ export function isOutsideRoom(polygon: Polygon, room: { length: number; width: n
   return polygon.some(([x, y]) => x < -0.5 || y < -0.5 || x > room.length + 0.5 || y > room.width + 0.5)
 }
 
-/** What is wrong with a piece of furniture: out of the room, overlapping furniture, overlapping a wall. */
+/** What is wrong with a piece of furniture: out of the room, overlapping furniture, overlapping a wall, in the way of a door. */
 export interface Issue {
   out: boolean
   hit: boolean
   wall: boolean
+  door: boolean
 }
 
 export interface IssueInput {
@@ -58,10 +59,12 @@ export interface IssueInput {
   room: { length: number; width: number }
   /** Convex polygons the furniture must not overlap, such as interior wall segments. */
   obstacles?: Polygon[]
+  /** Convex polygons of floor that the doors sweep: furniture there keeps them from opening. */
+  doorways?: Polygon[]
 }
 
 /** Problems of every placed instance; instances without problems are absent from the map. */
-export function computeIssues({ instances, models, room, obstacles = [] }: IssueInput): Map<string, Issue> {
+export function computeIssues({ instances, models, room, obstacles = [], doorways = [] }: IssueInput): Map<string, Issue> {
   const byId = new Map(models.map((m) => [m.id, m]))
   const placed = instances.flatMap((i) => {
     const m = byId.get(i.modelId)
@@ -70,13 +73,14 @@ export function computeIssues({ instances, models, room, obstacles = [] }: Issue
   const issues = new Map<string, Issue>()
   const issueOf = (id: string) => {
     let issue = issues.get(id)
-    if (!issue) issues.set(id, (issue = { out: false, hit: false, wall: false }))
+    if (!issue) issues.set(id, (issue = { out: false, hit: false, wall: false, door: false }))
     return issue
   }
   for (const p of placed) {
     const out = isOutsideRoom(p.box, room)
     const wall = anyOverlap(p.parts, obstacles)
-    if (out || wall) Object.assign(issueOf(p.i.id), { out, wall })
+    const door = anyOverlap(p.parts, doorways)
+    if (out || wall || door) Object.assign(issueOf(p.i.id), { out, wall, door })
   }
   for (let a = 0; a < placed.length; a++) {
     for (let b = a + 1; b < placed.length; b++) {
@@ -89,7 +93,7 @@ export function computeIssues({ instances, models, room, obstacles = [] }: Issue
   return issues
 }
 
-/** Number of placed pieces of furniture that overlap the obstacles, such as the segments of one wall. */
+/** Number of placed pieces of furniture that overlap the obstacles, such as the segments of one wall or the floor a door sweeps. */
 export function countOverlapping(obstacles: Polygon[], instances: readonly Instance[], models: readonly FurnitureModel[]): number {
   const byId = new Map(models.map((m) => [m.id, m]))
   return instances.filter((i) => {
@@ -111,17 +115,17 @@ export function isValidPlacement(
 
 /**
  * True if a piece of furniture could stand at `placement` without any problem: inside the
- * room, clear of the placed furniture and of the obstacles (for the drag ghost of the catalog).
+ * room, clear of the placed furniture, of the obstacles and of the doors (for the drag ghost of the catalog).
  */
 export function isFreeSpot(
   placement: Pick<Instance, 'x' | 'y' | 'rotation'>,
   model: Pick<FurnitureModel, 'size' | 'shape' | 'seatDepth' | 'returnSide'>,
-  { instances, models, room, obstacles = [] }: IssueInput,
+  { instances, models, room, obstacles = [], doorways = [] }: IssueInput,
 ): boolean {
   const byId = new Map(models.map((m) => [m.id, m]))
   const others = instances.flatMap((i) => {
     const m = byId.get(i.modelId)
     return m ? [parts(i, m)] : []
   })
-  return isValidPlacement(parts(placement, model), corners(placement, model), others, room, obstacles)
+  return isValidPlacement(parts(placement, model), corners(placement, model), others, room, [...obstacles, ...doorways])
 }

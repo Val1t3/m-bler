@@ -1,8 +1,10 @@
-import type { Opening } from '../opening'
+import type { Door, Opening } from '../opening'
 import { rectangleOutline, type Room } from '../room'
 import type { Wall } from '../wall'
 import {
   createOpening,
+  doorClearance,
+  doorSwing,
   freePositionBeside,
   hostPoint,
   hostSegment,
@@ -11,6 +13,7 @@ import {
   openingFits,
   openingOutline,
   openingProblem,
+  planSide,
   positionAlong,
   resizeOpening,
   slideDirection,
@@ -19,7 +22,10 @@ import {
 } from './openings'
 
 const wall = (id: string, a: Wall['a'], b: Wall['b'], type: Wall['type'] = 'full'): Wall => ({ id, type, a, b, thickness: 10, height: 110, bulge: 0 })
-const opening = (id: string, position: number, width = 100, host = 'e0'): Opening => ({ id, type: 'window', host, position, width, height: 120, sill: 90 })
+const opening = (id: string, position: number, width = 100, host = 'e0'): Extract<Opening, { type: 'window' }> => ({ id, type: 'window', host, position, width, height: 120, sill: 90 })
+const door = (host: string, options: Partial<Pick<Door, 'hinge' | 'swing'>> = {}): Door => ({
+  id: 'd', type: 'door', host, position: 50, width: 80, height: 204, sill: 0, hinge: 'start', swing: 'right', ...options,
+})
 
 const room: Pick<Room, 'outline' | 'walls' | 'height' | 'openings'> = {
   outline: rectangleOutline(400, 300),
@@ -73,19 +79,26 @@ describe('nearestHost', () => {
 
 describe('createOpening', () => {
   it('centers the window on the pointer, its start on the grid', () => {
-    expect(createOpening(room, 'e0', 153, 10)).toMatchObject({ type: 'window', host: 'e0', position: 150, width: 100, height: 120, sill: 90 })
+    expect(createOpening(room, 'e0', 153, { grid: 10 })).toMatchObject({ type: 'window', host: 'e0', position: 150, width: 100, height: 120, sill: 90 })
     expect(createOpening(room, 'e0', 153)?.position).toBe(153)
   })
 
   it('stays inside the wall', () => {
-    expect(createOpening(room, 'e0', 5, 10)?.position).toBe(50)
-    expect(createOpening(room, 'e0', 398, 10)?.position).toBe(350)
+    expect(createOpening(room, 'e0', 5, { grid: 10 })?.position).toBe(50)
+    expect(createOpening(room, 'e0', 398, { grid: 10 })?.position).toBe(350)
   })
 
   it('fits a short wall and a low ceiling', () => {
-    expect(createOpening(room, 'w', 50, 10)).toMatchObject({ width: 80, position: 50 })
+    expect(createOpening(room, 'w', 50, { grid: 10 })).toMatchObject({ width: 80, position: 50 })
     expect(createOpening({ ...room, height: 150 }, 'e0', 100)).toMatchObject({ height: 60, sill: 90 })
     expect(createOpening({ ...room, height: 209.7 }, 'e0', 100)?.height).toBe(119.7)
+  })
+
+  it('makes a door that stands on the floor and opens into the room', () => {
+    expect(createOpening(room, 'e0', 153, { type: 'door', grid: 10 })).toMatchObject({
+      type: 'door', position: 151.5, width: 83, height: 204, sill: 0, hinge: 'start', swing: 'right',
+    })
+    expect(createOpening({ ...room, height: 180 }, 'w', 50, { type: 'door' })).toMatchObject({ width: 80, height: 180 })
   })
 
   it('needs a wall that can hold it', () => {
@@ -131,6 +144,58 @@ describe('openingProblem', () => {
     expect(openingProblem({ ...opening('o1', 100), sill: 130 }, placed)).toBeUndefined()
     expect(openingProblem({ ...opening('o1', 100), sill: 131 }, placed)).toBe('above-ceiling')
     expect(openingProblem(opening('new', 260), placed)).toBe('overlap')
+  })
+})
+
+describe('openingProblem of a door', () => {
+  it('reports a door over a window, or taller than the ceiling', () => {
+    expect(openingProblem(door('e0'), { height: 250, openings: [opening('o', 120)] })).toBe('overlap')
+    expect(openingProblem(door('e0'), { height: 250, openings: [opening('o', 140)] })).toBeUndefined()
+    expect(openingProblem(door('e0'), { height: 200, openings: [] })).toBe('above-ceiling')
+  })
+})
+
+describe('doorSwing', () => {
+  const rounded = (points: readonly (readonly number[])[]) => points.map((p) => p.map((v) => Math.round(v * 100) / 100 + 0))
+  /** The hinge, the tip of the open leaf, and its closed position. */
+  const swing = (d: Door) => {
+    const { hinge, tip, sweep } = doorSwing(d, segment(d.host))
+    return rounded([hinge, tip, sweep[sweep.length - 1]])
+  }
+
+  it.each([
+    ['e0', [[10, 0], [10, 80], [90, 0]]],
+    ['e1', [[400, 10], [320, 10], [400, 90]]],
+    ['e2', [[390, 300], [390, 220], [310, 300]]],
+    ['e3', [[0, 290], [80, 290], [0, 210]]],
+    ['w', [[95, 110], [15, 110], [95, 190]]],
+  ])('opens on the right of the wall %s, from its start', (host, expected) => {
+    expect(swing(door(host))).toEqual(expected)
+  })
+
+  it('opens from the other end, or to the other side', () => {
+    expect(swing(door('e0', { hinge: 'end' }))).toEqual([[90, 0], [90, 80], [10, 0]])
+    expect(swing(door('e0', { swing: 'left' }))).toEqual([[10, -12], [10, -92], [90, -12]])
+    expect(swing(door('w', { swing: 'left', hinge: 'end' }))).toEqual([[105, 190], [185, 190], [105, 110]])
+  })
+
+  it('sweeps a quarter of a disc around its hinges', () => {
+    const { hinge, sweep } = doorSwing(door('w'), segment('w'))
+    expect(sweep[0]).toEqual(hinge)
+    for (const p of sweep.slice(1)) expect(Math.hypot(p[0] - hinge[0], p[1] - hinge[1])).toBeCloseTo(80)
+  })
+
+  it('takes no floor of the room when it opens out of it', () => {
+    expect(doorClearance(door('e0'), room)).toHaveLength(18)
+    expect(doorClearance(door('e0', { swing: 'left' }), room)).toBeUndefined()
+    expect(doorClearance(door('w', { swing: 'left' }), room)).toHaveLength(18)
+    expect(doorClearance(door('missing'), room)).toBeUndefined()
+  })
+})
+
+describe('planSide', () => {
+  it('names the closest side of the plan', () => {
+    expect([[1, 0], [-1, 0.5], [0, 1], [0.2, -1]].map(([x, y]) => planSide([x, y]))).toEqual(['right', 'left', 'bottom', 'top'])
   })
 })
 

@@ -6,6 +6,7 @@ const HINTS: Record<Tool, string> = {
   'half-wall': 'Drag to draw a half wall (110 cm high, adjustable) · Shift: 45° angles · Alt: no snapping · Escape: done',
   'curved-wall': 'Drag from one end to the other, then pull the middle handle to bend the wall · Escape: done',
   window: 'Click a wall of the room or a full wall to place a window · Alt: no snapping · Escape: done',
+  door: 'Click a wall of the room or a full wall to place a door · Alt: no snapping · Escape: done',
 }
 
 /** How to use the active tool on the plan; hidden with the plan. */

@@ -51,7 +51,7 @@ function run(command: Command): void {
       if (wall) layout.moveWall(wall.id, wall.a[0] + command.dx * step, wall.a[1] + command.dy * step)
       const opening = selectOpening(openingId)(layout)
       const segment = opening && hostSegment(layout.scene.room, opening.host)
-      // A window slides the way the arrow points on the plan, whichever way its wall runs.
+      // A window or a door slides the way the arrow points on the plan, whichever way its wall runs.
       const direction = segment && slideDirection(segment, command.dx, command.dy)
       if (direction) layout.moveOpening(opening.id, opening.position + direction * step)
       return

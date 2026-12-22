@@ -27,7 +27,7 @@ function isValidRectangle(outline: readonly Point[]): boolean {
 }
 
 /**
- * A room: its floor outline, ceiling height, interior walls and windows.
+ * A room: its floor outline, ceiling height, interior walls, windows and doors.
  * The outline is a rectangle from 0,0 (see rectangleOutline); free-form rooms are not supported yet.
  */
 export const RoomSchema = z.object({

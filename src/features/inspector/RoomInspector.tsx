@@ -20,7 +20,7 @@ export function RoomInspector() {
   return (
     <>
       <h2 className="mb-0.5 text-[25px] leading-tight">Room</h2>
-      <p className="m-0 text-sm text-muted-foreground">Nothing selected. Click a piece of furniture, an interior wall or a window on the plan to edit it.</p>
+      <p className="m-0 text-sm text-muted-foreground">Nothing selected. Click a piece of furniture, an interior wall, a window or a door on the plan to edit it.</p>
       <div className="mt-2.5 grid gap-2.5">
         <Field label="Name" value={room.name} maxLength={60} onCommit={(name) => update({ name })} />
         <div className="grid grid-cols-3 gap-2">
@@ -58,9 +58,9 @@ export function RoomInspector() {
         Area: <b className="tabular-nums">{formatSquareMeters(floorArea(size))}</b> · volume:{' '}
         <b className="tabular-nums">{formatCubicMeters(roomVolume(size, room.height))}</b>
       </p>
-      <h3 className="mt-5 mb-2 text-base">Interior walls and windows</h3>
+      <h3 className="mt-5 mb-2 text-base">Interior walls, windows and doors</h3>
       <p className="m-0 text-[13px] text-muted-foreground">
-        Pick Wall, Half wall or Curved above the plan, then drag on the plan to draw one. With Window, click a wall to place a window in it.
+        Pick Wall, Half wall or Curved above the plan, then drag on the plan to draw one. With Window or Door, click a wall to place one in it.
       </p>
       <h3 className="mt-5 mb-2 text-base">Shortcuts</h3>
       <ShortcutList />
