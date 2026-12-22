@@ -6,7 +6,7 @@ import { CategorySchema, ShapeSchema, type Category } from './furniture-model'
 import { distance, normalizeDegrees } from './geometry/math'
 import { fitOpening, hostLength } from './geometry/openings'
 import { fitWallInRoom } from './geometry/walls'
-import { MIN_OPENING_WIDTH, ROOM_SIDES } from './opening'
+import { MIN_OPENING_WIDTH, OPENING_LIMITS, ROOM_SIDES } from './opening'
 import { ROOM_LIMITS, rectangleOutline, roomSize } from './room'
 import { HALF_WALL_HEIGHT, WALL_LIMITS, WallTypeSchema, type WallType } from './wall'
 import { SceneSchema, type Scene } from './scene'
@@ -100,9 +100,9 @@ function normalizeOpening(raw: Raw) {
     type: 'window',
     host: raw.host.replace(/[^\w-]/g, ''),
     position: num(raw.position ?? raw.pos, 50),
-    width: clampNum(raw.width ?? raw.w, 100, MIN_OPENING_WIDTH, 1000),
-    height: clampNum(raw.height ?? raw.h, 120, 20, 600),
-    sill: clampNum(raw.sill, 90, 0, 600),
+    width: clampNum(raw.width ?? raw.w, 100, OPENING_LIMITS.width.min, OPENING_LIMITS.width.max),
+    height: clampNum(raw.height ?? raw.h, 120, OPENING_LIMITS.height.min, OPENING_LIMITS.height.max),
+    sill: clampNum(raw.sill, 90, OPENING_LIMITS.sill.min, OPENING_LIMITS.sill.max),
   }
 }
 

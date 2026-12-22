@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
-import { Vector3, type Mesh } from 'three'
+import { useMemo, useRef, type ReactNode } from 'react'
+import { Vector3, type Group, type Mesh } from 'three'
+import type { Opening } from '@/domain/opening'
 import { roomSize, type Room } from '@/domain/room'
 import { CM, CUT_WALL_HEIGHT, hidesRoom, outerWallGeometry, outerWalls, toScene, type OuterWall } from './geometry'
 import { parquetTexture } from './parquet'
@@ -12,11 +13,21 @@ const FLOOR_THICKNESS = 4
 
 const viewDirection = new Vector3()
 
-/** An outer wall, cut down to a low wall while it stands between the camera and the room. */
-function OuterWall3D({ wall, height, color }: { wall: OuterWall; height: number; color: string }) {
-  const fullRef = useRef<Mesh>(null)
+interface OuterWall3DProps {
+  wall: OuterWall
+  height: number
+  /** The windows cut out of it; the same array until they change. */
+  windows?: readonly Opening[]
+  color: string
+  /** The glass of its windows. */
+  children?: ReactNode
+}
+
+/** An outer wall, cut down to a low wall, without its windows, while it stands between the camera and the room. */
+function OuterWall3D({ wall, height, windows, color, children }: OuterWall3DProps) {
+  const fullRef = useRef<Group>(null)
   const lowRef = useRef<Mesh>(null)
-  const full = useMemo(() => outerWallGeometry(wall, height), [wall, height])
+  const full = useMemo(() => outerWallGeometry(wall, height, windows), [wall, height, windows])
   const low = useMemo(() => outerWallGeometry(wall, CUT_WALL_HEIGHT), [wall])
   useDisposable(full)
   useDisposable(low)
@@ -29,9 +40,12 @@ function OuterWall3D({ wall, height, color }: { wall: OuterWall; height: number;
 
   return (
     <>
-      <mesh ref={fullRef} geometry={full} castShadow receiveShadow>
-        <meshStandardMaterial color={color} roughness={0.95} />
-      </mesh>
+      <group ref={fullRef}>
+        <mesh geometry={full} castShadow receiveShadow>
+          <meshStandardMaterial color={color} roughness={0.95} />
+        </mesh>
+        {children}
+      </group>
       <mesh ref={lowRef} geometry={low} castShadow receiveShadow>
         <meshStandardMaterial color={color} roughness={0.95} />
       </mesh>
@@ -39,8 +53,17 @@ function OuterWall3D({ wall, height, color }: { wall: OuterWall; height: number;
   )
 }
 
+interface Room3DProps {
+  room: Pick<Room, 'outline' | 'height'>
+  /** The windows to cut out of the walls, by host wall. */
+  windows: ReadonlyMap<string, readonly Opening[]>
+  /** Draws the glass of the windows of a wall. */
+  renderPanes: (host: string) => ReactNode
+  colors: SceneColors
+}
+
 /** The empty room: parquet floor and outer walls. */
-export function Room3D({ room, colors }: { room: Pick<Room, 'outline' | 'height'>; colors: SceneColors }) {
+export function Room3D({ room, windows, renderPanes, colors }: Room3DProps) {
   const { length, width } = roomSize(room)
   const walls = useMemo(() => outerWalls(room.outline), [room.outline])
   const parquet = useMemo(() => parquetTexture({ length, width }, colors), [length, width, colors])
@@ -53,7 +76,9 @@ export function Room3D({ room, colors }: { room: Pick<Room, 'outline' | 'height'
         <meshStandardMaterial map={parquet} roughness={0.85} />
       </mesh>
       {walls.map((wall) => (
-        <OuterWall3D key={wall.id} wall={wall} height={room.height} color={colors.wall} />
+        <OuterWall3D key={wall.id} wall={wall} height={room.height} windows={windows.get(wall.id)} color={colors.wall}>
+          {renderPanes(wall.id)}
+        </OuterWall3D>
       ))}
     </>
   )

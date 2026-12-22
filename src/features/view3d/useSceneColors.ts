@@ -4,6 +4,7 @@ import { useThemeColors } from '@/lib/theme-colors'
 const TOKENS = {
   wall: '--view3d-wall',
   partition: '--view3d-partition',
+  glass: '--view3d-glass',
   edge: '--view3d-edge',
   selected: '--view3d-selected',
   conflict: '--destructive',

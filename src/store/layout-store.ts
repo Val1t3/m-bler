@@ -6,11 +6,11 @@ import { FurnitureDraftSchema, FurnitureModelSchema, type FurnitureModel } from 
 import { defaultSeatDepth } from '@/domain/geometry/furniture'
 import { snapInstance } from '@/domain/geometry/snapping'
 import { clamp, distance, normalizeDegrees, round1, type Point } from '@/domain/geometry/math'
-import { fitOpening, hostLength } from '@/domain/geometry/openings'
+import { createOpening, fitOpening, freePositionBeside, hostLength, resizeOpening, roundCenter, slideOpening, type OpeningEnd } from '@/domain/geometry/openings'
 import { bulgeInRoom, drawWall, fitWallInRoom, isWallInRoom, moveWallTo, roomiestBulge, wallLength, withWallLength, withWallType } from '@/domain/geometry/walls'
 import { parseScene, parseSceneJson } from '@/domain/import'
 import { PlacementDraftSchema, type Instance } from '@/domain/instance'
-import { MIN_OPENING_WIDTH } from '@/domain/opening'
+import { MIN_OPENING_WIDTH, OpeningDraftSchema, type Opening } from '@/domain/opening'
 import { RoomDraftSchema, rectangleOutline, roomSize, type Room } from '@/domain/room'
 import { currentLayoutOf, type Scene } from '@/domain/scene'
 import { WALL_LENGTH_MESSAGE, WALL_LIMITS, WallDraftSchema, type Wall, type WallType } from '@/domain/wall'
@@ -90,6 +90,23 @@ export interface LayoutState {
   duplicateWall: (id: string) => string | undefined
   /** Removes a wall with its windows. */
   deleteWall: (id: string) => void
+  /**
+   * Sets a window in a wall (a side of the room or an interior full wall), centered `position` cm from
+   * its start, snapped to `grid` if given. Returns its id, or undefined if there is no such wall or it is too short.
+   */
+  addOpening: (host: string, position: number, options?: { grid?: number }) => string | undefined
+  /** Slides a window along its wall, its center aiming at `position` (cm from the start of the wall), snapped to `grid` if given. */
+  moveOpening: (id: string, position: number, options?: { grid?: number }) => void
+  /** Drags one end of a window to `at` (cm from the start of the wall), snapped to `grid` if given; the other end stays. */
+  resizeOpening: (id: string, end: OpeningEnd, at: number, options?: { grid?: number }) => void
+  /**
+   * Edits a window; fields absent from `input` keep their value. A window made wider is moved back
+   * inside its wall. Returns an error message if the input is invalid.
+   */
+  updateOpening: (id: string, input: unknown) => string | undefined
+  /** Copies a window beside the original. Returns the copy's id, or undefined if the wall has no free space for it. */
+  duplicateOpening: (id: string) => string | undefined
+  deleteOpening: (id: string) => void
   /** Replaces the scene with an imported one (JSON text or parsed data). Returns an error message if it cannot be read. */
   importScene: (input: unknown) => string | undefined
 
@@ -155,6 +172,11 @@ const sameWall = (a: Wall, b: Wall): boolean =>
   samePoint(a.a, b.a) &&
   samePoint(a.b, b.b)
 
+const findOpening = (scene: Scene, id: string): Opening | undefined => scene.room.openings.find((o) => o.id === id)
+
+/** The inspector shows lengths rounded to a millimeter: a typed one may be off by this much, in cm. */
+const DISPLAY_ROUNDING = 0.05
+
 const isWallLength = (length: number): boolean => length >= WALL_LIMITS.length.min && length <= WALL_LIMITS.length.max
 
 const COPY_SUFFIX = ' (copy)'
@@ -213,6 +235,18 @@ export const useLayoutStore = create<LayoutState>()(
         const initial = new Map(gestureStart?.room.openings.map((o) => [o.id, o]))
         const openings = scene.room.openings.map((o) => (o.host === wall.id ? fitOpening(initial.get(o.id) ?? o, wallLength(wall)) : o))
         commit({ ...scene, room: { ...scene.room, openings, walls: scene.room.walls.map((w) => (w === previous ? wall : w)) } })
+      }
+
+      /** Applies `update` to a window, given the length of its wall, if it exists and `update` changes it. */
+      const changeOpening = (id: string, update: (opening: Opening, length: number) => Opening): void => {
+        const { scene } = get()
+        const opening = findOpening(scene, id)
+        const length = opening && hostLength(scene.room, opening.host)
+        if (!opening || length === undefined) return
+        const next = update(opening, length)
+        const { position, width, height, sill } = next
+        if (position === opening.position && width === opening.width && height === opening.height && sill === opening.sill) return
+        commit({ ...scene, room: { ...scene.room, openings: scene.room.openings.map((o) => (o === opening ? next : o)) } })
       }
 
       return {
@@ -455,6 +489,62 @@ export const useLayoutStore = create<LayoutState>()(
           const walls = scene.room.walls.filter((w) => w.id !== id)
           const openings = scene.room.openings.filter((o) => o.host !== id)
           commit({ ...scene, room: { ...scene.room, walls, openings } })
+        },
+
+        addOpening: (host, position, { grid } = {}) => {
+          const { scene } = get()
+          const opening = Number.isFinite(position) ? createOpening(scene.room, host, position, grid) : undefined
+          if (!opening) return undefined
+          commit({ ...scene, room: { ...scene.room, openings: [...scene.room.openings, opening] } })
+          return opening.id
+        },
+
+        moveOpening: (id, position, { grid } = {}) => {
+          if (Number.isFinite(position)) changeOpening(id, (opening, length) => slideOpening(opening, length, position, grid))
+        },
+
+        resizeOpening: (id, end, at, { grid } = {}) => {
+          if (Number.isFinite(at)) changeOpening(id, (opening, length) => resizeOpening(opening, length, end, at, grid))
+        },
+
+        updateOpening: (id, input) => {
+          const draft = OpeningDraftSchema.safeParse(input)
+          if (!draft.success) return firstMessage(draft.error)
+          const { scene } = get()
+          const opening = findOpening(scene, id)
+          const length = opening && hostLength(scene.room, opening.host)
+          if (!opening || length === undefined) return 'This window no longer exists.'
+          const { position, width, height, sill } = draft.data
+          if (width !== undefined && width > length + DISPLAY_ROUNDING) return `The window cannot be wider than its wall (${round1(length)} cm).`
+          const edited = {
+            ...opening,
+            position: position === undefined ? opening.position : roundCenter(position),
+            width: width === undefined ? opening.width : round1(width),
+            height: height === undefined ? opening.height : round1(height),
+            sill: sill === undefined ? opening.sill : round1(sill),
+          }
+          const half = edited.width / 2
+          if (position !== undefined && (position < half - DISPLAY_ROUNDING || position > length - half + DISPLAY_ROUNDING)) {
+            return `The center must be between ${round1(half)} and ${round1(length - half)} cm, so that the window stays in its wall.`
+          }
+          changeOpening(id, () => fitOpening(edited, length))
+          return undefined
+        },
+
+        duplicateOpening: (id) => {
+          const { scene } = get()
+          const opening = findOpening(scene, id)
+          const position = opening && freePositionBeside(opening, scene.room)
+          if (!opening || position === undefined) return undefined
+          const copy = { ...opening, id: createId('o'), position }
+          commit({ ...scene, room: { ...scene.room, openings: [...scene.room.openings, copy] } })
+          return copy.id
+        },
+
+        deleteOpening: (id) => {
+          const { scene } = get()
+          if (!findOpening(scene, id)) return
+          commit({ ...scene, room: { ...scene.room, openings: scene.room.openings.filter((o) => o.id !== id) } })
         },
 
         importScene: (input) => {

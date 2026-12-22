@@ -12,6 +12,7 @@ describe('ToolBar', () => {
     ['Wall', 'wall', /draw a wall/],
     ['Half wall', 'half-wall', /draw a half wall/],
     ['Curved', 'curved-wall', /bend the wall/],
+    ['Window', 'window', /place a window/],
     ['Select', 'select', /drag the background/],
   ])('picks the tool "%s" and explains it', async (name, tool, hint) => {
     useUiStore.setState({ tool: tool === 'select' ? 'wall' : 'select' })

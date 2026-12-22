@@ -2,16 +2,23 @@ import { useMemo } from 'react'
 import { Layer, Stage } from 'react-konva'
 import { isFreeSpot } from '@/domain/geometry/collision'
 import { furnitureBox } from '@/domain/geometry/furniture'
+import { boundingBox } from '@/domain/geometry/math'
+import { hostSegment, openingOutline, openingProblem } from '@/domain/geometry/openings'
 import { wallBox } from '@/domain/geometry/walls'
 import { roomSize } from '@/domain/room'
+import { duplicateAndSelectOpening } from '@/store/duplicate-opening'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectInstances, selectIssues, selectModels, selectPlacementPreview, selectRoom, selectWallObstacles } from '@/store/selectors'
+import { selectHostSegments, selectInstances, selectIssues, selectModels, selectOpeningProblems, selectPlacementPreview, selectRoom, selectWallObstacles } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
 import { ClearanceLines } from './ClearanceLines'
 import { DropGhost } from './DropGhost'
 import { FurnitureShape } from './FurnitureShape'
 import { GridSizeSelect } from './GridSizeSelect'
+import { OPENING_LABEL_OFFSET, openingLabel } from './label'
 import { MiniToolbar } from './MiniToolbar'
+import { OpeningOverlay } from './OpeningOverlay'
+import { OpeningShape } from './OpeningShape'
+import { OpeningToolbar } from './OpeningToolbar'
 import { RoomLayer } from './RoomLayer'
 import { usePlanColors } from './usePlanColors'
 import { usePlanInteractions } from './usePlanInteractions'
@@ -36,6 +43,8 @@ export function Plan2D() {
   const instances = useLayoutStore(selectInstances)
   const models = useLayoutStore(selectModels)
   const issues = useLayoutStore(selectIssues)
+  const segments = useLayoutStore(selectHostSegments)
+  const openingProblems = useLayoutStore(selectOpeningProblems)
   const obstacles = useLayoutStore(selectWallObstacles)
   const selection = useUiStore((s) => s.selection)
   const tool = useUiStore((s) => s.tool)
@@ -46,7 +55,7 @@ export function Plan2D() {
 
   const { length, width } = roomSize(room)
   const viewport = useViewport({ length, width }, fitRequest)
-  const { handlers, onLostPointerCapture, onPointerLeave, gesture, draftWall, cursor } = usePlanInteractions(viewport)
+  const { handlers, onLostPointerCapture, onPointerLeave, gesture, draftWall, ghostOpening, cursor } = usePlanInteractions(viewport)
   const colors = usePlanColors()
   const { scale } = viewport.transform
   const fontSize = FONT_PX / scale
@@ -58,6 +67,13 @@ export function Plan2D() {
   const selectedBox = selected && selectedModel && furnitureBox(selected, selectedModel)
   const selectedWall = selection?.kind === 'wall' ? room.walls.find((w) => w.id === selection.id) : undefined
   const selectedWallBox = selectedWall && wallBox(selectedWall)
+  const selectedOpening = selection?.kind === 'opening' ? room.openings.find((o) => o.id === selection.id) : undefined
+  const selectedSegment = selectedOpening && segments.get(selectedOpening.host)
+  const selectedOpeningBox = selectedOpening && selectedSegment && boundingBox(openingOutline(selectedOpening, selectedSegment))
+  // The toolbar hangs under the dimensions of a window of the top wall, instead of covering them.
+  const selectedOpeningBottom =
+    selectedOpeningBox && Math.max(selectedOpeningBox.y2, openingLabel(selectedOpening, selectedSegment, OPENING_LABEL_OFFSET / scale).y)
+  const ghostSegment = ghostOpening && hostSegment(room, ghostOpening.host)
   const toolbarShown = gesture === null || gesture === 'pan'
   const dropTarget = catalogDrag?.target
   const ghost = useMemo(
@@ -97,6 +113,19 @@ export function Plan2D() {
               <WallShape key={wall.id} wall={wall} roomHeight={room.height} selected={wall === selectedWall} colors={colors} />
             ))}
             {draftWall && <WallShape wall={draftWall} roomHeight={room.height} selected={false} draft colors={colors} />}
+            {room.openings.map((opening) => {
+              const segment = segments.get(opening.host)
+              return segment ? (
+                <OpeningShape
+                  key={opening.id}
+                  opening={opening}
+                  segment={segment}
+                  selected={opening === selectedOpening}
+                  invalid={openingProblems.has(opening.id)}
+                  colors={colors}
+                />
+              ) : null
+            })}
             {ordered.map((instance) => {
               const model = modelsById.get(instance.modelId)
               return model ? (
@@ -114,10 +143,34 @@ export function Plan2D() {
             {selectedWall && (
               <WallOverlay wall={selectedWall} handles={tool === 'select' ? WALL_HANDLES : DRAWING_HANDLES} scale={scale} fontSize={fontSize} colors={colors} />
             )}
+            {selectedOpening && selectedSegment && (
+              // The wall tools draw over the windows.
+              <OpeningOverlay
+                opening={selectedOpening}
+                segment={selectedSegment}
+                handles={tool === 'select' || tool === 'window'}
+                scale={scale}
+                fontSize={fontSize}
+                colors={colors}
+              />
+            )}
           </Layer>
           <Layer listening={false}>
             {selectedBox && <ClearanceLines box={selectedBox} room={{ length, width }} fontSize={fontSize} colors={colors} />}
             {draftWall && <WallOverlay wall={draftWall} handles={[]} scale={scale} fontSize={fontSize} colors={colors} />}
+            {ghostOpening && ghostSegment && (
+              <>
+                <OpeningShape
+                  opening={ghostOpening}
+                  segment={ghostSegment}
+                  selected={false}
+                  invalid={openingProblem(ghostOpening, room) !== undefined}
+                  ghost
+                  colors={colors}
+                />
+                <OpeningOverlay opening={ghostOpening} segment={ghostSegment} handles={false} scale={scale} fontSize={fontSize} colors={colors} />
+              </>
+            )}
             {ghost && <DropGhost {...ghost} scale={scale} colors={colors} />}
           </Layer>
         </Stage>
@@ -145,6 +198,14 @@ export function Plan2D() {
             if (copy) useUiStore.getState().select({ kind: 'wall', id: copy })
           }}
           onDelete={() => useLayoutStore.getState().deleteWall(selectedWall.id)}
+        />
+      )}
+      {selectedOpening && selectedOpeningBox && selectedOpeningBottom !== undefined && toolbarShown && (
+        <OpeningToolbar
+          anchor={viewport.toScreen({ x: (selectedOpeningBox.x1 + selectedOpeningBox.x2) / 2, y: selectedOpeningBottom })}
+          bounds={viewport.size}
+          onDuplicate={() => duplicateAndSelectOpening(selectedOpening.id)}
+          onDelete={() => useLayoutStore.getState().deleteOpening(selectedOpening.id)}
         />
       )}
       <GridSizeSelect />

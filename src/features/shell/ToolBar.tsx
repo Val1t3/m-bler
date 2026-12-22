@@ -1,16 +1,17 @@
-import { MousePointer2, RectangleVertical, Spline, SquareSplitVertical, type LucideIcon } from 'lucide-react'
+import { Grid2x2, MousePointer2, RectangleVertical, Spline, SquareSplitVertical, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUiStore, type Tool } from '@/store/ui-store'
 
-/** The tools of the plan; the window tool comes with the windows. */
+/** The tools of the plan. */
 const TOOL_BUTTONS: readonly { id: Tool; label: string; title: string; icon: LucideIcon }[] = [
   { id: 'select', label: 'Select', title: 'Select and move (Escape)', icon: MousePointer2 },
   { id: 'wall', label: 'Wall', title: 'Draw a full-height wall', icon: RectangleVertical },
   { id: 'half-wall', label: 'Half wall', title: 'Draw a half wall (counter, open kitchen)', icon: SquareSplitVertical },
   { id: 'curved-wall', label: 'Curved', title: 'Draw a curved wall', icon: Spline },
+  { id: 'window', label: 'Window', title: 'Place a window in a wall', icon: Grid2x2 },
 ]
 
-/** What a press on the plan does: select and move, or draw a wall. */
+/** What a press on the plan does: select and move, draw a wall or place a window. */
 export function ToolBar() {
   const tool = useUiStore((s) => s.tool)
   const setTool = useUiStore((s) => s.setTool)

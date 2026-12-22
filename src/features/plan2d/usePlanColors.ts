@@ -4,6 +4,8 @@ import { useThemeColors } from '@/lib/theme-colors'
 const TOKENS = {
   wall: '--wall',
   floor: '--floor',
+  window: '--window',
+  windowOutline: '--window-outline',
   grid: '--grid',
   gridMajor: '--grid-major',
   primary: '--primary',

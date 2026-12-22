@@ -3,15 +3,15 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '@/store/ui-store'
 import { FurnitureInspector } from './FurnitureInspector'
+import { OpeningInspector } from './OpeningInspector'
 import { RoomInspector } from './RoomInspector'
 import { WallInspector } from './WallInspector'
 
 const BODY_ID = 'inspector-body'
 
 /**
- * The properties panel: the selected piece of furniture or interior wall, or the room
- * when nothing is selected. It folds into a narrow strip (persisted in ui-store). Windows get
- * their own inspector with their tool; until then they show the room.
+ * The properties panel: the selected piece of furniture, interior wall or window, or the room
+ * when nothing is selected. It folds into a narrow strip (persisted in ui-store).
  */
 export function InspectorPanel() {
   const selection = useUiStore((s) => s.selection)
@@ -42,6 +42,8 @@ export function InspectorPanel() {
           <FurnitureInspector key={selection.id} instanceId={selection.id} />
         ) : selection?.kind === 'wall' ? (
           <WallInspector key={selection.id} wallId={selection.id} />
+        ) : selection?.kind === 'opening' ? (
+          <OpeningInspector key={selection.id} openingId={selection.id} />
         ) : (
           <RoomInspector />
         )}

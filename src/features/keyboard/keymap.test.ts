@@ -50,12 +50,12 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(press('x'), selected)).toBeUndefined()
   })
 
-  it('moves, duplicates and removes the selected wall, but does not rotate it', () => {
-    const wall = { selected: 'wall' } as const
-    expect(resolveShortcut(press('ArrowUp'), wall)).toEqual({ type: 'nudge', dx: 0, dy: -1, large: false })
-    expect(resolveShortcut(press('d', { metaKey: true }), wall)).toEqual({ type: 'duplicate' })
-    expect(resolveShortcut(press('Delete'), wall)).toEqual({ type: 'remove' })
-    expect(resolveShortcut(press('r'), wall)).toBeUndefined()
-    expect(resolveShortcut(press(','), wall)).toBeUndefined()
+  it.each(['wall', 'opening'] as const)('moves, duplicates and removes the selected %s, but does not rotate it', (kind) => {
+    const context = { selected: kind }
+    expect(resolveShortcut(press('ArrowUp'), context)).toEqual({ type: 'nudge', dx: 0, dy: -1, large: false })
+    expect(resolveShortcut(press('d', { metaKey: true }), context)).toEqual({ type: 'duplicate' })
+    expect(resolveShortcut(press('Delete'), context)).toEqual({ type: 'remove' })
+    expect(resolveShortcut(press('r'), context)).toBeUndefined()
+    expect(resolveShortcut(press(','), context)).toBeUndefined()
   })
 })

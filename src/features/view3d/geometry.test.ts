@@ -3,7 +3,7 @@ import { corners } from '@/domain/geometry/furniture'
 import type { FurnitureModel } from '@/domain/furniture-model'
 import { OUTER_WALL_THICKNESS, rectangleOutline } from '@/domain/room'
 import type { Wall } from '@/domain/wall'
-import { CAMERA_FOV, CAMERA_LIMITS, fitCamera, furnitureGeometry, hidesRoom, interiorWallGeometry, outerWallGeometry, outerWalls, toScene, toSceneRotation } from './geometry'
+import { CAMERA_FOV, CAMERA_LIMITS, fitCamera, furnitureGeometry, hidesRoom, interiorWallGeometry, outerWallGeometry, outerWalls, paneGeometry, toScene, toSceneRotation } from './geometry'
 
 type Shape = Pick<FurnitureModel, 'size' | 'shape' | 'seatDepth' | 'returnSide'>
 
@@ -27,6 +27,17 @@ function heightWithin(geometry: BufferGeometry, x1: number, z1: number, x2: numb
     if (x > x1 && x < x2 && z > z1 && z < z2) top = Math.max(top, position.getY(k) * 100)
   }
   return Math.round(top)
+}
+
+/** Volume in m³ enclosed by the faces, from the signed volume of each triangle with the floor: only right if they all face outwards. */
+function volume(geometry: BufferGeometry): number {
+  const p = geometry.getAttribute('position')
+  let sum = 0
+  for (let k = 0; k < p.count; k += 3) {
+    const [a, b, c] = [k, k + 1, k + 2].map((n) => new Vector3().fromBufferAttribute(p, n))
+    sum += a.dot(b.cross(c)) / 6
+  }
+  return sum
 }
 
 describe('plan to 3D coordinates', () => {
@@ -140,17 +151,6 @@ describe('fitCamera', () => {
 describe('interiorWallGeometry', () => {
   const wall: Wall = { id: 'w', type: 'full', a: [100, 200], b: [300, 200], thickness: 10, height: 110, bulge: 0 }
 
-  /** Volume in m³ enclosed by the faces, from the signed volume of each triangle with the floor: only right if they all face outwards. */
-  function volume(geometry: BufferGeometry): number {
-    const p = geometry.getAttribute('position')
-    let sum = 0
-    for (let k = 0; k < p.count; k += 3) {
-      const [a, b, c] = [k, k + 1, k + 2].map((n) => new Vector3().fromBufferAttribute(p, n))
-      sum += a.dot(b.cross(c)) / 6
-    }
-    return sum
-  }
-
   it('stands from end to end, up to the ceiling for a full wall and to its own height otherwise', () => {
     expect(bounds(interiorWallGeometry(wall, 250))).toEqual({ x: [100, 300], y: [0, 250], z: [195, 205] })
     expect(bounds(interiorWallGeometry({ ...wall, type: 'half' }, 250))).toEqual({ x: [100, 300], y: [0, 110], z: [195, 205] })
@@ -167,5 +167,38 @@ describe('interiorWallGeometry', () => {
     // An arc of 180° and 1 m of radius.
     expect(volume(interiorWallGeometry({ ...wall, type: 'curved', height: 100, bulge: 100 }, 250))).toBeCloseTo(Math.PI * 0.1, 2)
     expect(volume(interiorWallGeometry({ ...wall, type: 'curved', height: 100, bulge: -100 }, 250))).toBeCloseTo(Math.PI * 0.1, 2)
+  })
+})
+
+describe('windows', () => {
+  const size = { width: 100, height: 120, sill: 90 }
+  /** Volume in m³ of the hole of such a window in a wall `thickness` cm thick: 5 mm of wall are left all around it. */
+  const holeVolume = (thickness: number) => (0.99 * 1.19 * thickness) / 100
+  const [, right] = outerWalls(rectangleOutline(500, 400))
+
+  it('are cut out of an outer wall, whose bounds stay the same', () => {
+    const t = OUTER_WALL_THICKNESS
+    const pierced = outerWallGeometry(right, 250, [{ ...size, position: 100 }, { ...size, position: 200 }])
+    expect(bounds(pierced)).toEqual({ x: [500, 500 + t], y: [0, 250], z: [0, 400] })
+    expect(volume(outerWallGeometry(right, 250))).toBeCloseTo((4 * 2.5 * t) / 100)
+    expect(volume(pierced)).toBeCloseTo((4 * 2.5 * t) / 100 - 2 * holeVolume(t))
+  })
+
+  it('are cut out of a slanted interior wall', () => {
+    const wall: Wall = { id: 'w', type: 'full', a: [100, 100], b: [400, 500], thickness: 10, height: 110, bulge: 0 }
+    const pierced = interiorWallGeometry(wall, 250, [{ ...size, position: 250 }])
+    expect(volume(pierced)).toBeCloseTo(5 * 2.5 * 0.1 - holeVolume(10))
+    const plain = bounds(interiorWallGeometry(wall, 250))
+    expect(bounds(pierced)).toEqual(plain)
+  })
+
+  it('can go from the floor to the ceiling and from end to end', () => {
+    const geometry = outerWallGeometry(right, 250, [{ position: 200, width: 400, height: 250, sill: 0 }])
+    expect(volume(geometry)).toBeCloseTo((4 * 2.5 - 3.99 * 2.49) * (OUTER_WALL_THICKNESS / 100))
+  })
+
+  it('have a pane that fills the hole, in the middle of the wall', () => {
+    const { a, b } = right
+    expect(bounds(paneGeometry({ ...size, position: 100 }, { a, b, faces: [-12, 0] }))).toEqual({ x: [505, 507], y: [90.5, 209.5], z: [50.5, 149.5] })
   })
 })
