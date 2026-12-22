@@ -31,6 +31,8 @@ bun run test -t "moves a piece of furniture"
 bun run test:e2e e2e/smoke.spec.ts
 ```
 
+Building a room from photos also needs the Claude CLI on the machine, signed in with a subscription (`claude auth login`). No test calls it.
+
 First Playwright run on a machine: `bunx playwright install chromium`.
 
 ## Git workflow
@@ -93,7 +95,7 @@ This applies to every code change, not only before a PR: source, tests, config, 
 
 ## Stack
 
-Vite 8, React 19, TypeScript 7 (tsgo). TypeScript 7 no longer supports `baseUrl`: the `@/*` → `src/*` alias is set only through `paths`, and must be declared in `tsconfig.json`, `tsconfig.app.json` and `vite.config.ts`. Tailwind v4 through `@tailwindcss/vite` (no `tailwind.config`; the theme lives in `src/index.css`), shadcn (new-york style, Radix), zustand 5, zod 4, Konva through react-konva, three.js through @react-three/fiber and drei.
+Vite 8, React 19, TypeScript 7 (tsgo). TypeScript 7 no longer supports `baseUrl`: the `@/*` → `src/*` alias is set only through `paths`, and must be declared in `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` and `vite.config.ts`. Tailwind v4 through `@tailwindcss/vite` (no `tailwind.config`; the theme lives in `src/index.css`), shadcn (new-york style, Radix), zustand 5, zod 4, Konva through react-konva, three.js through @react-three/fiber and drei.
 
 ## Architecture
 
@@ -103,7 +105,9 @@ The app is a port of the "room planner" prototype (a single-file Claude artifact
 src/
   domain/            zod schemas + pure business logic, no React
     scene, room, furniture-model, instance, wall, opening   schemas, types from z.infer
-    catalog.ts        categories, furniture templates, createModel, demo scene
+    catalog.ts        categories, furniture templates, createModel, demo scene, empty scene
+    photo-room.ts     schemas exchanged with the relay to build a room from photos, measurements to ask for
+    generated-scene.ts  the scene of a room generated from photos (pure)
     import.ts         tolerant parsing of imported JSON (English values only), serialization
     geometry/         pure functions: math, furniture outlines (L-shaped corner sofa), SAT collisions
                       and conflicts, snapping, room stats, windows and doors (openings.ts: host wall, placement, resizing, problems, floor swept by a door),
@@ -130,13 +134,17 @@ src/
                       InteriorWall3D, Window3D and Door3D (on SelectableSolid: edges, tint, click), Lights
     inspector/        InspectorPanel (foldable): RoomInspector, FurnitureInspector, WallInspector, OpeningInspector; Field / LengthField / SelectField commit on the
                       native change event (Enter, blur), one undo step per edit
-    dialogs/          AppDialogs renders the dialog requested in ui-store: RoomDialog, FurnitureDialog (new, from a
-                      template, edit, delete), ExportImportDialog, ConfirmDialog
+    dialogs/          AppDialogs renders the dialog requested in ui-store: RoomDialog (RoomStartChoice, then EmptyRoomForm
+                      or PhotoRoomSteps, driven by usePhotoRoom), FurnitureDialog (new, from a template, edit, delete),
+                      ExportImportDialog, ConfirmDialog; photo-files.ts (reduces the photos), photo-room-api.ts (calls the relay)
     keyboard/         keymap.ts (pure: key press → command) + useKeyboardShortcuts (runs it on the stores)
   lib/                cn, ids, number formatting, units.ts (lengths, areas and volumes shown and read in cm or feet and inches),
-                      length-tags.ts (lengths inside messages), color validation, useThemeColors (theme tokens for the canvases)
+                      length-tags.ts (lengths inside messages), relay-path.ts, color validation, useThemeColors (theme tokens for the canvases)
   components/         WithTooltip (themed tooltip around a button, used by every feature), LengthInput (length field of the forms)
   components/ui/      shadcn components (do not edit by hand, not linted)
+server/
+  claude-room/        the relay to Claude, a Vite plugin for local servers: plugin.ts (mounts it), handler.ts (HTTP, checks),
+                      claude-cli.ts (runs `claude -p`), prompts.ts
 ```
 
 ### Data model
@@ -157,6 +165,10 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - The view mode is not persisted: it starts from `defaultViewMode` (plan and 3D view, or the plan alone between 1000 and 1300 px wide, where two views side by side are too small). At 1000 px and below, the page is one column and the views are stacked.
 - Features never import each other: what two features share goes through a store. A drag from the catalog onto the plan is `catalogDrag` in `ui-store` (not persisted): the tray starts it past a 5 px threshold and ends it on release, placing the piece at the drop target; the plan sets that target (snapped, null off the plan) while the pointer is over it and draws the ghost. Escape cancels it through the keymap.
 - Dialogs are opened from several features (the furniture form from the catalog, the plan's mini toolbar and the header), so the request is `dialog` in `ui-store` (`openDialog` / `closeDialog`, not persisted) and `features/dialogs/AppDialogs` renders it. Short warnings after an action go through `showFlash`; the status bar shows them for 5 s.
+- "New room" replaces the whole scene, catalog included, in one undo step: `createRoom` starts over from `emptyScene`, and a room built from photos goes through `generatedScene` then `importScene`.
+- A room from photos takes two calls to Claude: `/analyze` (what is in the room, what to measure), then `/generate` (where everything goes). They keep no session: the second one sends the photos and the first answer again. The steps, the photos and the measurements are a form draft, local to `RoomDialog`; the store changes only at the end. The dimensions of the room and the typed measurements are imposed by `generatedScene`, whatever Claude answers.
+- The relay (`server/claude-room`) runs the user's Claude CLI, so it spends their subscription: it answers only the page it serves, from the same computer, one room at a time, and it takes API keys and other providers out of the environment and ignores the settings files, which may hold some. Claude gets no tool, and neither the photos nor the session are written to the disk. A call that is cancelled stops the process. It exists only with `vite` and `vite preview`, never on a deployed site.
+- `plugin.ts` loads the rest of the relay on the first request with `runnerImport`, which resolves `@/`. It is loaded with the Vite config, where `@/` does not resolve: its own imports stay relative, with their extension. The relay is not reloaded by HMR: restart the dev server after a change in `server/`.
 - Dialogs have no Radix trigger, so their content spreads `useReturnFocus`, which gives the focus back to the control that opened them.
 - The inspector shows the store's values and keeps what the user types as a local draft until it is committed; the store action validates it and returns the message shown under the fields. A refused value puts the stored one back.
 - The plan's Konva stage carries the viewport transform (scale and offset), so every shape is drawn in world centimeters; only `plan2d/viewport.ts` converts to screen pixels. Gestures go through `usePlanInteractions`, with one undo step per drag (`beginGesture` on the first move). Keyboard shortcuts go through the pure keymap in `features/keyboard/keymap.ts`, never through `keydown` listeners in components.
@@ -184,10 +196,11 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 
 ## Tests
 
-- Vitest runs in jsdom, with globals enabled (`describe`, `it`, `vi` without imports) and jest-dom loaded by `src/test/setup.ts`. Tests sit next to the code (`*.test.ts(x)` in `src/`).
+- Vitest runs in jsdom, with globals enabled (`describe`, `it`, `vi` without imports) and jest-dom loaded by `src/test/setup.ts`. Tests sit next to the code (`*.test.ts(x)` in `src/`, `*.test.ts` in `server/`, which run in the node environment).
 - Domain and store: Vitest, aiming for near-full coverage. DOM components (shell, catalog, inspector, dialogs): React Testing Library.
 - **Konva and WebGL do not work in jsdom**: in unit tests, mock `Plan2D` and `View3D` with `vi.mock` (see `src/App.test.tsx`). Canvas rendering and gestures are verified only with Playwright (`e2e/`).
 - In development, `src/main.tsx` exposes the stores on `window.__MBLER__` (`src/test-hooks.ts`). E2E tests read the state with `e2e/helpers/store.ts` and locate Konva nodes with `e2e/helpers/konva.ts` (through `window.Konva.stages`). Give Konva nodes an `id` or `name` (`furniture:<id>`, `handle:rotate`…) so tests can find them.
+- Tests never call Claude: the relay is tested with a fake process, the dialogs with a fake `fetch`, and e2e tests answer `/api/room-from-photos/*` with `page.route`, except the one that checks how the relay is mounted, which sends only requests refused before Claude.
 - The 3D view has no test hook: an e2e test puts a piece in the middle of the room, which the default camera shows at the center of the view, then clicks there (see `e2e/view3d.spec.ts`).
 - To reset the store between tests: `useLayoutStore.setState(initial, true)`, with `initial` captured before the tests.
 - Keep this Architecture section up to date when a phase adds a folder or a rule.

@@ -31,6 +31,7 @@ test('lays out a new room from start to finish, with both views open', async ({ 
   await test.step('create the room', async () => {
     await page.getByRole('button', { name: 'New room' }).click()
     const dialog = page.getByRole('dialog', { name: 'New room' })
+    await dialog.getByRole('button', { name: 'Start from scratch' }).click()
     await dialog.getByLabel('Name').fill('Studio')
     await dialog.getByLabel('Length (cm)').fill('500')
     await dialog.getByLabel('Width (cm)').fill('400')

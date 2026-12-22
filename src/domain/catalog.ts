@@ -75,6 +75,17 @@ const ModelPreviewSchema = FurnitureModelSchema.omit({ id: true })
 /** Every template with its defaults filled in, for the thumbnails and the drag ghost. */
 export const TEMPLATE_PREVIEWS: readonly ModelPreview[] = TEMPLATES.map((_, index) => ModelPreviewSchema.parse(templateDraft(index)))
 
+/** A new rectangular room with nothing in it, and an empty catalog. Dimensions in cm: `length` along x, `width` along y. */
+export function emptyScene({ name, length, width, height }: { name: string; length: number; width: number; height: number }): Scene {
+  return {
+    version: 1,
+    room: { id: createId('r'), name, outline: rectangleOutline(length, width), height, walls: [], openings: [] },
+    models: [],
+    currentLayout: 'current',
+    layouts: [{ id: 'current', name: 'Current', instances: [] }],
+  }
+}
+
 /** The sample living room loaded on first launch. */
 export function demoScene(): Scene {
   const [sofa, table, coffeeTable, chest, cornerSofa] = [2, 7, 8, 11, 3].map((i) => createModel(TEMPLATES[i]))

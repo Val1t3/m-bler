@@ -56,22 +56,27 @@ describe('AppDialogs', () => {
   })
 
   describe('new room', () => {
-    it('replaces the room, clears the furniture and fits the view', async () => {
-      act(() => ui().select({ kind: 'furniture', id: instances()[0].id }))
+    async function openEmptyRoom() {
       open({ type: 'room' })
+      await userEvent.click(screen.getByRole('button', { name: 'Start from scratch' }))
+    }
+
+    it('replaces the room, empties the catalog and fits the view', async () => {
+      act(() => ui().select({ kind: 'furniture', id: instances()[0].id }))
+      await openEmptyRoom()
       await replace('Name', 'Bedroom')
       await replace('Length (cm)', '380')
       await userEvent.click(screen.getByRole('button', { name: 'Create the room' }))
       expect(scene().room.name).toBe('Bedroom')
       expect(roomSize(scene().room)).toEqual({ length: 380, width: 360 })
       expect(instances()).toHaveLength(0)
-      expect(scene().models).toHaveLength(5)
+      expect(scene().models).toHaveLength(0)
       expect(ui()).toMatchObject({ dialog: null, selection: null, fitRequest: 1 })
     })
 
     it('reads feet and inches, and keeps the exact centimeters of the lengths left alone', async () => {
       act(() => ui().setUnits('imperial'))
-      open({ type: 'room' })
+      await openEmptyRoom()
       expect(screen.getByLabelText('Width (ft in)')).toHaveValue('11\' 9 3/4"')
       await replace('Length (ft in)', "12'")
       // Typed, then put back as it was shown.
@@ -84,21 +89,14 @@ describe('AppDialogs', () => {
 
     it('gives the limits in feet and inches, inside the ones in centimeters', async () => {
       act(() => ui().setUnits('imperial'))
-      open({ type: 'room' })
+      await openEmptyRoom()
       await replace('Width (ft in)', 'wide')
       await userEvent.click(screen.getByRole('button', { name: 'Create the room' }))
       expect(screen.getByRole('alert')).toHaveTextContent('Length and width must be between 1\' 7 3/4" and 98\' 5".')
     })
 
-    it('can keep the furniture', async () => {
-      open({ type: 'room' })
-      await userEvent.click(screen.getByRole('checkbox', { name: /Remove the placed furniture/ }))
-      await userEvent.click(screen.getByRole('button', { name: 'Create the room' }))
-      expect(instances()).toHaveLength(5)
-    })
-
     it('explains why a dimension is refused and stays open', async () => {
-      open({ type: 'room' })
+      await openEmptyRoom()
       await replace('Width (cm)', '')
       await userEvent.click(screen.getByRole('button', { name: 'Create the room' }))
       expect(screen.getByRole('alert')).toHaveTextContent('Length and width must be between 50 and 3000 cm.')
