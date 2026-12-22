@@ -5,12 +5,12 @@ import { TEMPLATES, createModel, demoScene } from '@/domain/catalog'
 import { FurnitureDraftSchema, FurnitureModelSchema, type FurnitureModel } from '@/domain/furniture-model'
 import { defaultSeatDepth } from '@/domain/geometry/furniture'
 import { snapInstance } from '@/domain/geometry/snapping'
-import { clamp, normalizeDegrees, round1, type Point } from '@/domain/geometry/math'
+import { clamp, distance, normalizeDegrees, round1, type Point } from '@/domain/geometry/math'
 import { fitOpening, hostLength } from '@/domain/geometry/openings'
-import { createWall, moveWallTo, wallLength, withWallLength, withWallType } from '@/domain/geometry/walls'
+import { bulgeInRoom, drawWall, fitWallInRoom, isWallInRoom, moveWallTo, roomiestBulge, wallLength, withWallLength, withWallType } from '@/domain/geometry/walls'
 import { parseScene, parseSceneJson } from '@/domain/import'
 import { PlacementDraftSchema, type Instance } from '@/domain/instance'
-import { MIN_OPENING_WIDTH, isRoomSide } from '@/domain/opening'
+import { MIN_OPENING_WIDTH } from '@/domain/opening'
 import { RoomDraftSchema, rectangleOutline, roomSize, type Room } from '@/domain/room'
 import { currentLayoutOf, type Scene } from '@/domain/scene'
 import { WALL_LENGTH_MESSAGE, WALL_LIMITS, WallDraftSchema, type Wall, type WallType } from '@/domain/wall'
@@ -71,21 +71,22 @@ export interface LayoutState {
 
   /** Replaces the room with a new empty one, optionally removing all the furniture. Returns an error message if the input is invalid. */
   createRoom: (input: unknown, options?: { clearFurniture?: boolean }) => string | undefined
-  /** Changes the room's name or dimensions; windows on its sides are moved back inside them. Returns an error message if the input is invalid. */
+  /** Changes the room's name or dimensions; interior walls and windows are moved back inside it. Returns an error message if the input is invalid. */
   updateRoom: (input: unknown) => string | undefined
-  /** Builds an interior wall from `a` to `b` (cm). Returns its id, or undefined if it is too short or too long. */
+  /** Builds an interior wall from `a` to `b` (cm), kept inside the room. Returns its id, or undefined if it is too short or too long. */
   addWall: (type: WallType, a: Point, b: Point) => string | undefined
-  /** Moves a whole wall so that it starts at x, y (cm). */
+  /** Moves a whole wall so that it starts at x, y (cm), or as close as the room allows. */
   moveWall: (id: string, x: number, y: number) => void
   /**
    * Edits a wall; fields absent from `input` keep their value, and a new type brings its default
-   * height and bulge. The windows of a wall that gets shorter are moved back inside it.
+   * height and bulge. A wall cannot leave the room: an arc is flattened if the ends bring it out,
+   * and a wall that gets thicker or changes type is moved back inside. The windows of a wall that gets shorter are moved back inside it.
    * Returns an error message if the input is invalid.
    */
   updateWall: (id: string, input: unknown) => string | undefined
-  /** Curves a curved wall to its other side. */
+  /** Curves a curved wall to its other side, moving it if the arc would leave the room. */
   flipWall: (id: string) => void
-  /** Copies a wall next to the original, without its windows. Returns the copy's id. */
+  /** Copies a wall next to the original, without its windows. Returns the copy's id, or undefined if the wall fills the room. */
   duplicateWall: (id: string) => string | undefined
   /** Removes a wall with its windows. */
   deleteWall: (id: string) => void
@@ -358,26 +359,30 @@ export const useLayoutStore = create<LayoutState>()(
             return undefined
           }
           const outline = rectangleOutline(length, width)
-          // A shorter side would leave its windows hanging outside it.
+          const walls = scene.room.walls.map((w) => fitWallInRoom(w, { length, width }))
+          // A shorter side or interior wall would leave its windows hanging outside it.
           const openings = scene.room.openings.map((o) => {
-            const hostSize = isRoomSide(o.host) ? hostLength({ outline, walls: scene.room.walls }, o.host) : undefined
+            const hostSize = hostLength({ outline, walls }, o.host)
             return hostSize === undefined ? o : fitOpening(o, hostSize)
           })
-          commit({ ...scene, room: { ...scene.room, name, outline, height, openings } })
+          commit({ ...scene, room: { ...scene.room, name, outline, height, walls, openings } })
           return undefined
         },
 
         addWall: (type, a, b) => {
           const { scene } = get()
-          const wall = createWall(type, [round1(a[0]), round1(a[1])], [round1(b[0]), round1(b[1])], scene.room.height)
-          if (!isWallLength(wallLength(wall))) return undefined
+          const ends = { a: [round1(a[0]), round1(a[1])], b: [round1(b[0]), round1(b[1])] } satisfies Pick<Wall, 'a' | 'b'>
+          if (!isWallLength(wallLength(ends))) return undefined
+          const wall = drawWall(type, ends.a, ends.b, { ...roomSize(scene.room), height: scene.room.height })
           commit({ ...scene, room: { ...scene.room, walls: [...scene.room.walls, wall] } })
           return wall.id
         },
 
         moveWall: (id, x, y) => {
-          const wall = findWall(get().scene, id)
-          if (wall && Number.isFinite(x) && Number.isFinite(y)) commitWall(wall, moveWallTo(wall, [x, y]))
+          const { scene } = get()
+          const wall = findWall(scene, id)
+          if (!wall || !Number.isFinite(x) || !Number.isFinite(y)) return
+          commitWall(wall, fitWallInRoom(moveWallTo(wall, [x, y]), roomSize(scene.room)))
         },
 
         updateWall: (id, input) => {
@@ -407,21 +412,39 @@ export const useLayoutStore = create<LayoutState>()(
           // Like the windows (see commitWall), a curve flattened by a shorter wall comes back within the same drag.
           const before = gestureStart ? findWall(gestureStart, id) : undefined
           const kept = before?.type === 'curved' ? before.bulge : typed.bulge
-          commitWall(wall, { ...typed, bulge: type === 'curved' ? round1(clamp(bulge ?? kept, -newLength, newLength)) : 0 })
+          const edited = { ...typed, bulge: type === 'curved' ? round1(clamp(bulge ?? kept, -newLength, newLength)) : 0 }
+          const size = roomSize(room)
+          // A bulge that was typed is refused below if it goes too far; the current one just follows the ends.
+          const reshaped = parsed.data.a !== undefined || parsed.data.b !== undefined || length !== undefined
+          let fitted = edited
+          if (bulge === undefined && type !== wall.type) fitted = { ...edited, bulge: roomiestBulge(edited, size) }
+          else if (bulge === undefined && reshaped) fitted = { ...edited, bulge: bulgeInRoom(edited, size) }
+          // A wall that only gets thicker against an outer wall moves away from it, and keeps its shape.
+          if (bulge === undefined && !reshaped) fitted = fitWallInRoom(fitted, size)
+          if (!isWallInRoom(fitted, size)) return 'The wall must stay inside the room.'
+          commitWall(wall, fitted)
           return undefined
         },
 
         flipWall: (id) => {
-          const wall = findWall(get().scene, id)
+          const { scene } = get()
+          const wall = findWall(scene, id)
           // A straight wall has no other side (and -0 is not a change).
-          if (wall && wall.bulge !== 0) commitWall(wall, { ...wall, bulge: -wall.bulge })
+          if (wall && wall.bulge !== 0) commitWall(wall, fitWallInRoom({ ...wall, bulge: -wall.bulge }, roomSize(scene.room)))
         },
 
         duplicateWall: (id) => {
           const { scene } = get()
           const wall = findWall(scene, id)
           if (!wall) return undefined
-          const copy = { ...moveWallTo(wall, [wall.a[0] + DUPLICATE_OFFSET, wall.a[1] + DUPLICATE_OFFSET]), id: createId('w') }
+          const beside = (offset: number) =>
+            fitWallInRoom(moveWallTo(wall, [wall.a[0] + offset, wall.a[1] + offset]), roomSize(scene.room))
+          const shift = (copy: Wall) => distance(copy.a, wall.a)
+          const [after, before] = [beside(DUPLICATE_OFFSET), beside(-DUPLICATE_OFFSET)]
+          // Near the bottom right corner there is more room on the other side.
+          const copy = { ...(shift(before) > shift(after) ? before : after), id: createId('w') }
+          // A copy exactly over the original would go unnoticed.
+          if (shift(copy) === 0) return undefined
           commit({ ...scene, room: { ...scene.room, walls: [...scene.room.walls, copy] } })
           return copy.id
         },

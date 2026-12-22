@@ -2,10 +2,16 @@ import type { Wall } from '../wall'
 import { anyOverlap } from './collision'
 import { distance, type Point } from './math'
 import {
+  bulgeInRoom,
   bulgeTowards,
   createWall,
+  drawWall,
   effectiveBulge,
+  fitWallInRoom,
+  isWallInRoom,
   moveWallTo,
+  pointInRoom,
+  reachableEnd,
   wallBox,
   wallEnds,
   wallHeight,
@@ -120,5 +126,70 @@ describe('building and editing', () => {
     const other = { ...straight, id: 'x', a: [0, 0] satisfies Point, b: [0, 50] satisfies Point }
     expect(wallEnds([straight, other], 'w')).toEqual([[0, 0], [0, 50]])
     expect(wallEnds([straight, other])).toHaveLength(4)
+  })
+})
+
+describe('staying in the room', () => {
+  const room = { length: 423, width: 300, height: 250 }
+
+  it('accepts a wall up to the outer walls, slanted or along them', () => {
+    expect(isWallInRoom({ ...straight, a: [0, 100], b: [423, 100] }, room)).toBe(true)
+    expect(isWallInRoom({ ...straight, a: [0, 0], b: [423, 300] }, room)).toBe(true)
+    expect(isWallInRoom({ ...straight, a: [0, 0], b: [0, 300] }, room)).toBe(true)
+  })
+
+  it('rejects an end, an arc or a thick side past them', () => {
+    expect(isWallInRoom({ ...straight, b: [430, 100] }, room)).toBe(false)
+    expect(isWallInRoom({ ...curved, bulge: -120 }, room)).toBe(false)
+    expect(isWallInRoom({ ...straight, a: [0, 0], b: [0, 300], thickness: 60 }, room)).toBe(false)
+  })
+
+  it('moves a wall back inside without changing its shape', () => {
+    expect(fitWallInRoom(straight, room)).toBe(straight)
+    expect(fitWallInRoom({ ...straight, a: [350, 320], b: [550, 320] }, room)).toMatchObject({ a: [223, 300], b: [423, 300] })
+    expect(fitWallInRoom({ ...curved, a: [100, -50], b: [300, -50], bulge: -40 }, room)).toMatchObject({ a: [100, 40], b: [300, 40], bulge: -40 })
+  })
+
+  it.each<[string, Partial<Wall>]>([
+    ['straight', { a: [-500, 100], b: [900, 100] }],
+    ['slanted', { a: [-500, -500], b: [900, 900] }],
+    ['curved', { type: 'curved', a: [0, 100], b: [900, 100], bulge: 900 }],
+    ['thick', { a: [-100, 0], b: [900, 0], thickness: 60 }],
+  ])('makes a wall smaller when it is too big for the room: %s', (_, wall) => {
+    const fitted = fitWallInRoom({ ...straight, ...wall }, room)
+    expect(isWallInRoom(fitted, room)).toBe(true)
+    expect(wallLength(fitted)).toBeGreaterThan(100)
+    // Fitting again changes nothing, so a saved scene loads as it was.
+    expect(isWallInRoom(fitWallInRoom(fitted, room), room)).toBe(true)
+  })
+
+  it('flattens an arc that would leave the room, on the same side', () => {
+    expect(bulgeInRoom(curved, room)).toBe(40)
+    expect(bulgeInRoom({ ...curved, bulge: -180 }, room)).toBeCloseTo(-100, 0)
+    expect(bulgeInRoom({ ...curved, a: [100, 0], b: [300, 0], bulge: -50 }, room)).toBe(0)
+  })
+
+  it('draws a curved wall along an outer wall with its arc towards the room', () => {
+    expect(drawWall('curved', [100, 300], [300, 300], room).bulge).toBe(-50)
+    expect(drawWall('curved', [100, 100], [300, 100], room).bulge).toBe(50)
+  })
+
+  it('stops a point at the outer walls, keeping its angle from the origin if there is one', () => {
+    expect(pointInRoom([430, -20], room)).toEqual([423, 0])
+    expect(pointInRoom([100, 50], room, [0, 0])).toEqual([100, 50])
+    expect(pointInRoom([400, 400], room, [100, 100])).toEqual([300, 300])
+    expect(pointInRoom([-50, 100], room, [0, 100])).toEqual([0, 100])
+  })
+
+  it('slides the end of a thick wall along an outer wall', () => {
+    const thick: Wall = { ...straight, a: [100, 3], b: [300, 3], thickness: 30 }
+    expect(reachableEnd(thick, 'b', [350, 0], room)).toEqual([350, 3])
+    expect(reachableEnd(thick, 'b', [350, 40], room)).toEqual([350, 40])
+    expect(reachableEnd(thick, 'b', [900, 900], room)).toEqual([300, 3])
+  })
+
+  it('slides the end of a thick curved wall whose slanted ends fit where a straight wall would not', () => {
+    const thick: Wall = { ...curved, a: [100, 0], b: [300, 0], bulge: 50, thickness: 30 }
+    expect(reachableEnd(thick, 'b', [320, 0], room)).toEqual([320, 0])
   })
 })

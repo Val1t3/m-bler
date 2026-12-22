@@ -20,6 +20,15 @@ async function dragWorld(page: Page, from: [number, number], to: [number, number
   await dragBetween(page, await worldToPage(page, ...from), await worldToPage(page, ...to), modifiers)
 }
 
+/** Adds a full wall and waits until the plan draws it: a press before that would miss it. */
+async function addFullWall(page: Page, a: [number, number], b: [number, number]): Promise<string> {
+  const id = (await callLayout(page, 'addWall', 'full', a, b)) as string
+  await expect.poll(() => konvaCount(page, `#wall:${id}`)).toBe(1)
+  // Konva draws, and updates what the pointer can hit, on the next frame.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  return id
+}
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 })
   await page.goto('/')
@@ -93,7 +102,7 @@ test('bends a curved wall right after drawing it, then flips and deletes it', as
 })
 
 test('moves a wall, then one of its ends, one undo step each', async ({ page }) => {
-  const id = (await callLayout(page, 'addWall', 'full', [100, 100], [300, 100])) as string
+  const id = await addFullWall(page, [100, 100], [300, 100])
   const steps = await pastSteps(page)
   await dragWorld(page, [200, 100], [222, 151])
   expect((await walls(page))[0]).toMatchObject({ a: [120, 150], b: [320, 150] })
@@ -104,8 +113,33 @@ test('moves a wall, then one of its ends, one undo step each', async ({ page }) 
   expect(await pastSteps(page)).toBe(steps + 2)
 })
 
+test('stops the walls at the outer walls, while drawing, moving and bending them', async ({ page }) => {
+  // Not a multiple of the grid: a drag past the outer wall still ends exactly on it.
+  await callLayout(page, 'updateRoom', { length: 403 })
+  await pickTool(page, 'Wall')
+  await dragWorld(page, [200, 100], [440, 100])
+  expect((await walls(page))[0]).toMatchObject({ a: [200, 100], b: [403, 100] })
+  await page.keyboard.press('Escape')
+  await dragWorld(page, [300, 100], [300, -40])
+  expect((await walls(page))[0]).toMatchObject({ a: [200, 0], b: [403, 0] })
+
+  await pickTool(page, 'Curved')
+  await dragWorld(page, [100, 350], [300, 350])
+  await dragBetween(page, await konvaCenter(page, '.handle:wall-bulge'), await worldToPage(page, 200, 440))
+  expect(Math.abs((await walls(page))[1].bulge - 50)).toBeLessThan(0.5)
+})
+
+test('drags the end of a thick wall that stands against an outer wall', async ({ page }) => {
+  const id = await addFullWall(page, [100, 0], [300, 0])
+  await callLayout(page, 'updateWall', id, { thickness: 30 })
+  await clickWorld(page, 200, 5)
+  await expect.poll(() => konvaCount(page, '.handle:wall-b')).toBe(1)
+  await dragBetween(page, await konvaCenter(page, '.handle:wall-b'), await worldToPage(page, 351, 1))
+  expect((await walls(page))[0]).toMatchObject({ a: [100, 3], b: [350, 3] })
+})
+
 test('edits the selected wall with the keyboard', async ({ page }) => {
-  await callLayout(page, 'addWall', 'full', [100, 100], [300, 100])
+  await addFullWall(page, [100, 100], [300, 100])
   await clickWorld(page, 200, 100)
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Shift+ArrowDown')

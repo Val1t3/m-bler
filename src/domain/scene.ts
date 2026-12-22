@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { FurnitureModelSchema } from './furniture-model'
 import { InstanceSchema } from './instance'
 import { hostLength, openingFits } from './geometry/openings'
+import { isWallInRoom } from './geometry/walls'
 import { isRoomSide } from './opening'
-import { RoomSchema } from './room'
+import { RoomSchema, roomSize } from './room'
 
 /** One arrangement of the furniture in the room. */
 export const LayoutSchema = z.object({
@@ -18,7 +19,8 @@ export type Layout = z.infer<typeof LayoutSchema>
  * Everything that is saved and exported: the room, the furniture catalog and the layouts.
  * Besides the shape of each field, it checks that ids are unique and that every
  * reference resolves: an instance's model, the current layout, a window's host
- * (a room side `e0`–`e3` or an interior full wall), and that each window fits in its host.
+ * (a room side `e0`–`e3` or an interior full wall), that each window fits in its host, and
+ * that the interior walls stay in the room.
  */
 export const SceneSchema = z
   .object({
@@ -62,6 +64,9 @@ export const SceneSchema = z
     scene.room.walls.forEach((wall, k) => {
       if (isRoomSide(wall.id)) {
         ctx.addIssue({ code: 'custom', message: `"${wall.id}" is reserved for a room side`, path: ['room', 'walls', k, 'id'] })
+      }
+      if (!isWallInRoom(wall, roomSize(scene.room))) {
+        ctx.addIssue({ code: 'custom', message: 'The wall goes out of the room', path: ['room', 'walls', k] })
       }
     })
     scene.room.openings.forEach((opening, k) => {

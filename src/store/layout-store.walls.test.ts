@@ -177,3 +177,88 @@ describe('flipWall, duplicateWall and deleteWall', () => {
     expect(steps()).toBe(0)
   })
 })
+
+// The scene is checked after each test: no wall may be out of the room.
+describe('staying in the room', () => {
+  it('shortens a wall built past the outer walls', () => {
+    store().addWall('full', [100, 50], [600, 50])
+    expect(walls()[2].b[0]).toBeLessThanOrEqual(400)
+    expect(store().addWall('full', [500, 50], [600, 50])).toBeDefined()
+  })
+
+  it('stops a moved wall at the outer walls', () => {
+    store().moveWall('w', 900, -50)
+    expect(walls()[0]).toMatchObject({ a: [200, 0], b: [400, 0] })
+    store().moveWall('w', 210, 0)
+    expect(steps()).toBe(1)
+  })
+
+  it.each([{ b: [450, 100] }, { length: 310 }, { a: [100, -5] }])('refuses %o typed in the inspector', (input) => {
+    expect(store().updateWall('w', input)).toBe('The wall must stay inside the room.')
+    expect(steps()).toBe(0)
+  })
+
+  it('refuses a typed bulge that goes out, but flattens the arc when its ends come near an outer wall', () => {
+    expect(store().updateWall('c', { bulge: 150 })).toBe('The wall must stay inside the room.')
+    expect(store().updateWall('c', { a: [100, 280], b: [300, 280] })).toBeUndefined()
+    expect(walls()[1].bulge).toBeCloseTo(20, 0)
+  })
+
+  it('moves a wall whose flipped arc would go out', () => {
+    store().moveWall('c', 100, 10)
+    store().flipWall('c')
+    expect(walls()[1]).toMatchObject({ a: [100, 50], b: [300, 50], bulge: -50 })
+  })
+
+  it('copies a wall of the bottom right corner to the other side', () => {
+    store().moveWall('w', 200, 300)
+    store().duplicateWall('w')
+    expect(walls()[2]).toMatchObject({ a: [180, 280], b: [380, 280] })
+  })
+
+  it('brings the walls back, with their windows, when the room shrinks', () => {
+    expect(store().updateRoom({ length: 150, width: 150 })).toBeUndefined()
+    expect(walls()[0]).toMatchObject({ a: [0, 100], b: [150, 100] })
+    expect(openings()[0]).toMatchObject({ width: 100, position: 100 })
+    expect(steps()).toBe(1)
+  })
+
+  it('brings the walls of an imported scene back', () => {
+    const scene = walledScene()
+    scene.room.walls[0] = { ...scene.room.walls[0], a: [300, 500], b: [500, 500] }
+    expect(store().importScene(scene)).toBeUndefined()
+    expect(walls()[0]).toMatchObject({ a: [200, 300], b: [400, 300] })
+  })
+
+  it('copies a wall that is almost in the corner to the side with more room', () => {
+    store().moveWall('w', 199, 299)
+    store().duplicateWall('w')
+    expect(walls()[2]).toMatchObject({ a: [179, 279] })
+  })
+
+  it('does not copy a wall that fills the room over itself', () => {
+    const id = store().addWall('full', [0, 0], [400, 300]) ?? ''
+    expect(store().duplicateWall(id)).toBeUndefined()
+    expect(walls()).toHaveLength(3)
+  })
+
+  it('bends a wall along an outer wall towards the room when it becomes curved', () => {
+    const id = store().addWall('full', [100, 300], [300, 300]) ?? ''
+    store().updateWall(id, { type: 'curved' })
+    expect(walls()[2]).toMatchObject({ type: 'curved', a: [100, 300], bulge: -50 })
+  })
+
+  it('moves a wall that gets thicker away from the outer wall', () => {
+    const id = store().addWall('full', [100, 0], [300, 0]) ?? ''
+    expect(store().updateWall(id, { thickness: 30 })).toBeUndefined()
+    expect(walls()[2]).toMatchObject({ a: [100, 3], b: [300, 3], thickness: 30 })
+  })
+
+  it('keeps the arc of a curved wall that gets thicker against an outer wall', () => {
+    const id = store().addWall('curved', [100, 0], [300, 0]) ?? ''
+    expect(store().updateWall(id, { thickness: 40 })).toBeUndefined()
+    expect(walls()[2]).toMatchObject({ bulge: 50, thickness: 40 })
+    expect(walls()[2].a[1]).toBeGreaterThan(0)
+    expect(walls()[2].a[1]).toBeLessThan(2)
+  })
+})

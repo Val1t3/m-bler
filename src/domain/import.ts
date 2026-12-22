@@ -5,6 +5,7 @@ import { CATEGORIES } from './catalog'
 import { CategorySchema, ShapeSchema, type Category } from './furniture-model'
 import { distance, normalizeDegrees } from './geometry/math'
 import { fitOpening, hostLength } from './geometry/openings'
+import { fitWallInRoom } from './geometry/walls'
 import { MIN_OPENING_WIDTH, ROOM_SIDES } from './opening'
 import { ROOM_LIMITS, rectangleOutline, roomSize } from './room'
 import { HALF_WALL_HEIGHT, WALL_LIMITS, WallTypeSchema, type WallType } from './wall'
@@ -17,7 +18,8 @@ export type ImportResult = { ok: true; scene: Scene } | { ok: false; error: stri
  * names of the original prototype (`arm`, `side`, `pos`, `t`, `h`, `w`), coerce
  * numbers, fix colors and drop what cannot be repaired. Values are English only:
  * an unknown category becomes `other` and an unknown wall type `full`. The outline
- * becomes a rectangle from 0,0 with sides clamped to ROOM_LIMITS, and a window is
+ * becomes a rectangle from 0,0 with sides clamped to ROOM_LIMITS, an interior wall is
+ * brought back inside it (shorter if it has to be), and a window is
  * narrowed and moved to fit in its host wall. References
  * are repaired too: a repeated id gets a fresh one, and what points to nothing (an
  * instance of an unknown model, a window on an unknown wall) is dropped. The result
@@ -161,7 +163,7 @@ export function parseScene(input: unknown): ImportResult {
     ),
   }))
   // The room sides are reserved, so that a wall id never shadows e0–e3 as a window host.
-  const walls = dedupeIds(
+  const normalizedWalls = dedupeIds(
     list(room.walls)
       .filter(isObject)
       .map(normalizeWall)
@@ -173,6 +175,7 @@ export function parseScene(input: unknown): ImportResult {
   const farthest = roomSize({ outline: list(room.outline).map(point).filter((p) => p !== null) })
   const { min, max } = ROOM_LIMITS.side
   const outline = rectangleOutline(clampNum(farthest.length, min, min, max), clampNum(farthest.width, min, min, max))
+  const walls = normalizedWalls.map((w) => fitWallInRoom(w, roomSize({ outline })))
   const openings = dedupeIds(
     list(room.openings)
       .filter(isObject)

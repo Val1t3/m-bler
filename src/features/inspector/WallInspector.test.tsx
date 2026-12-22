@@ -65,7 +65,8 @@ describe('WallInspector', () => {
   })
 
   it('rounds the bulge of a diagonal wall bent as far as it goes', () => {
-    const id = useLayoutStore.getState().addWall('curved', [0, 0], [200, 300]) ?? ''
+    useLayoutStore.getState().updateRoom({ length: 2000, width: 2000 })
+    const id = useLayoutStore.getState().addWall('curved', [800, 800], [1000, 1100]) ?? ''
     useLayoutStore.getState().updateWall(id, { bulge: 360.6 })
     useUiStore.getState().select({ kind: 'wall', id })
     render(<InspectorPanel />)

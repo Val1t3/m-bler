@@ -2,9 +2,9 @@ import type { KonvaEventObject, Node } from 'konva/lib/Node'
 import { useEffect, useRef, useState } from 'react'
 import { round1, type Point } from '@/domain/geometry/math'
 import { constrain45, rotationStep, rotationTowards, snapInstance, snapPoint } from '@/domain/geometry/snapping'
-import { bulgeTowards, createWall, wallEnds, wallLength } from '@/domain/geometry/walls'
+import { bulgeInRoom, bulgeTowards, drawWall, pointInRoom, reachableEnd, wallEnds, wallLength } from '@/domain/geometry/walls'
 import { roomSize } from '@/domain/room'
-import type { Wall } from '@/domain/wall'
+import type { Wall, WallType } from '@/domain/wall'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectInstance, selectPlacementPreview, selectWall } from '@/store/selectors'
 import { useUiStore, WALL_TOOL_TYPES, type Tool } from '@/store/ui-store'
@@ -28,8 +28,8 @@ type Gesture = Origin &
     /** `dx, dy`: from the furniture's center to the grab point, in cm, so the piece does not jump. */
     | { kind: 'move'; id: string; dx: number; dy: number; moved: boolean }
     | { kind: 'rotate'; id: string; moved: boolean }
-    /** `wall` is not in the scene yet: it is built on release, if `tool` is still active. `drawn`: past the drag threshold. */
-    | { kind: 'draw-wall'; tool: Tool; wall: Wall; drawn: boolean }
+    /** `wall` is not in the scene yet: it is built on release, if `tool` is still active. `from`: where the press snapped. `drawn`: past the drag threshold. */
+    | { kind: 'draw-wall'; tool: Tool; from: Point; wall: Wall; drawn: boolean }
     /** `dx, dy`: from the start of the wall to the grab point, in cm. */
     | { kind: 'move-wall'; id: string; dx: number; dy: number; moved: boolean }
     | { kind: 'reshape-wall'; id: string; handle: WallHandle; moved: boolean }
@@ -104,13 +104,20 @@ function aimCatalogDrop(evt: PointerEvent, viewport: Viewport): boolean {
 
 /**
  * Where the end of a wall goes for a pointer at `p`: onto the end of another wall or the grid,
- * freely with Alt, or at a 45° angle from `origin` (the other end) with Shift.
+ * freely with Alt, or at a 45° angle from `origin` (the other end) with Shift; never out of the room.
  */
 function aimWallEnd(evt: PointerEvent, p: Point, scale: number, { origin, wallId }: { origin?: Point; wallId?: string } = {}): Point {
   const grid = useUiStore.getState().gridSize
-  if (evt.shiftKey && origin) return constrain45(origin, p, grid)
-  const anchors = wallEnds(useLayoutStore.getState().scene.room.walls, wallId)
-  return snapPoint(p, { grid, anchors, radius: WALL_END_RADIUS / scale, free: evt.altKey })
+  const { room } = useLayoutStore.getState().scene
+  if (evt.shiftKey && origin) return pointInRoom(constrain45(origin, p, grid), roomSize(room), origin)
+  const anchors = wallEnds(room.walls, wallId)
+  return pointInRoom(snapPoint(p, { grid, anchors, radius: WALL_END_RADIUS / scale, free: evt.altKey }), roomSize(room))
+}
+
+/** The wall that a drag from `a` to `b` would build now. */
+function newWall(type: WallType, a: Point, b: Point): Wall {
+  const { room } = useLayoutStore.getState().scene
+  return drawWall(type, a, b, { ...roomSize(room), height: room.height })
 }
 
 const clearCatalogDrop = () => useUiStore.getState().setCatalogDropTarget(null)
@@ -183,7 +190,7 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
     } else if (evt.button === 0 && wallType) {
       ui.select(null)
       const a = aimWallEnd(evt, [p.x, p.y], viewport.transform.scale)
-      start({ ...origin, kind: 'draw-wall', tool: ui.tool, wall: createWall(wallType, a, a, layout.scene.room.height), drawn: false }, e)
+      start({ ...origin, kind: 'draw-wall', tool: ui.tool, from: a, wall: newWall(wallType, a, a), drawn: false }, e)
     } else if (hit?.kind === 'rotate-handle' && ui.selection?.kind === 'furniture') {
       start({ ...origin, kind: 'rotate', id: ui.selection.id, moved: false }, e)
     } else if (hit?.kind === 'furniture') {
@@ -223,8 +230,8 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
       // A shaky click near the middle of a grid square would otherwise draw a wall one square long.
       if (!g.drawn && isClick) return
       g.drawn = true
-      const b = aimWallEnd(evt, [p.x, p.y], scale, { origin: g.wall.a })
-      g.wall = { ...createWall(g.wall.type, g.wall.a, b, layout.scene.room.height), id: g.wall.id }
+      const b = aimWallEnd(evt, [p.x, p.y], scale, { origin: g.from })
+      g.wall = { ...newWall(g.wall.type, g.from, b), id: g.wall.id }
       setDraft(g.wall)
       return
     }
@@ -253,8 +260,13 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
         const wall = selectWall(g.id)(layout)
         if (!wall) return
         // The store refuses a wall that is too short: its end then stays where it was.
-        if (g.handle === 'bulge') layout.updateWall(g.id, { bulge: bulgeTowards(wall, [p.x, p.y], evt.altKey) })
-        else layout.updateWall(g.id, { [g.handle]: aimWallEnd(evt, [p.x, p.y], scale, { origin: g.handle === 'a' ? wall.b : wall.a, wallId: g.id }) })
+        if (g.handle === 'bulge') {
+          const bent = { ...wall, bulge: bulgeTowards(wall, [p.x, p.y], evt.altKey) }
+          layout.updateWall(g.id, { bulge: bulgeInRoom(bent, roomSize(layout.scene.room)) })
+        } else {
+          const aimed = aimWallEnd(evt, [p.x, p.y], scale, { origin: g.handle === 'a' ? wall.b : wall.a, wallId: g.id })
+          layout.updateWall(g.id, { [g.handle]: reachableEnd(wall, g.handle, aimed, roomSize(layout.scene.room)) })
+        }
         return
       }
       default: {
