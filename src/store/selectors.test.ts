@@ -1,5 +1,6 @@
 import { TEMPLATE_PREVIEWS } from '@/domain/catalog'
 import type { Scene } from '@/domain/scene'
+import type { Wall } from '@/domain/wall'
 import {
   selectCanRedo,
   selectCanUndo,
@@ -15,6 +16,9 @@ import {
   selectPlacedCopies,
   selectPlacementPreview,
   selectRoom,
+  selectWall,
+  selectWallObstacles,
+  selectWallOverlaps,
   selectionExists,
 } from './selectors'
 
@@ -25,7 +29,7 @@ const scene: Scene = {
     name: 'Room',
     outline: [[0, 0], [400, 0], [400, 300], [0, 300]],
     height: 250,
-    walls: [{ id: 'w', type: 'full', a: [0, 100], b: [100, 100], thickness: 10, height: 110, bulge: 0 }],
+    walls: [{ id: 'w', type: 'full', a: [0, 250], b: [100, 250], thickness: 10, height: 110, bulge: 0 }],
     openings: [{ id: 'o', type: 'window', host: 'e0', position: 100, width: 80, height: 120, sill: 90 }],
   },
   models: [
@@ -108,5 +112,19 @@ describe('selectors', () => {
     expect(selectionExists(scene, { kind: 'wall', id: 'w' })).toBe(true)
     expect(selectionExists(scene, { kind: 'opening', id: 'o' })).toBe(true)
     expect(selectionExists(scene, { kind: 'opening', id: 'w' })).toBe(false)
+  })
+
+  it('reports the furniture that overlaps an interior wall', () => {
+    const wall: Wall = { id: 'w2', type: 'half', a: [300, 100], b: [300, 190], thickness: 10, height: 110, bulge: 0 }
+    const walled = { scene: { ...scene, room: { ...scene.room, walls: [...scene.room.walls, wall] } } }
+    expect(selectIssues(walled).get('c')).toEqual({ out: false, hit: false, wall: true })
+    expect(selectWallOverlaps('w2')(walled)).toBe(1)
+    expect(selectWallOverlaps('w')(walled)).toBe(0)
+    expect(selectWallOverlaps('missing')(walled)).toBe(0)
+    expect(selectWall('w2')(walled)).toBe(wall)
+    expect(selectWall(undefined)(walled)).toBeUndefined()
+    expect(selectWallObstacles(walled)).toHaveLength(2)
+    // Memoized on the walls.
+    expect(selectWallObstacles(walled)).toBe(selectWallObstacles({ scene: { ...walled.scene } }))
   })
 })

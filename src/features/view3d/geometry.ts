@@ -1,10 +1,12 @@
-import { BoxGeometry, CylinderGeometry, Vector3, type BufferGeometry } from 'three'
+import { BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { FurnitureModel } from '@/domain/furniture-model'
 import { seatDepthOf } from '@/domain/geometry/furniture'
 import { clamp, distance, type Point } from '@/domain/geometry/math'
+import { wallHeight, wallSides } from '@/domain/geometry/walls'
 import { ROOM_SIDES, type RoomSide } from '@/domain/opening'
 import { OUTER_WALL_THICKNESS, rectangleOutline } from '@/domain/room'
+import type { Wall } from '@/domain/wall'
 
 /*
  * Pure three.js builders of the 3D view: scene data in (centimeters, degrees), geometry
@@ -108,6 +110,34 @@ export function outerWallGeometry({ id, a, b, normal }: OuterWall, height: numbe
     0,
     height,
   )
+}
+
+/**
+ * An interior wall, in meters and in room coordinates, standing on the floor: its two long
+ * sides (faceted along an arc), its top and its two ends. The bottom is never seen.
+ */
+export function interiorWallGeometry(wall: Wall, roomHeight: number): BufferGeometry {
+  const { right, left } = wallSides(wall)
+  const height = wallHeight(wall, roomHeight)
+  const positions: number[] = []
+  /** Four corners, counterclockwise as seen from outside, as two triangles. */
+  const quad = (a: Triple, b: Triple, c: Triple, d: Triple) => positions.push(...a, ...b, ...c, ...a, ...c, ...d)
+  /** The vertical face standing between two plan points, seen from the side where `from` is on the left. */
+  const face = (from: Point, to: Point) => quad(toScene(...from), toScene(...to), toScene(...to, height), toScene(...from, height))
+
+  const last = right.length - 1
+  for (let k = 0; k < last; k++) {
+    face(right[k], right[k + 1])
+    face(left[k + 1], left[k])
+    quad(toScene(...right[k], height), toScene(...right[k + 1], height), toScene(...left[k + 1], height), toScene(...left[k], height))
+  }
+  face(left[0], right[0])
+  face(right[last], left[last])
+
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.computeVertexNormals()
+  return geometry
 }
 
 /**

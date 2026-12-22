@@ -3,11 +3,12 @@ import { safeColor } from '@/lib/color'
 import { createId } from '@/lib/ids'
 import { CATEGORIES } from './catalog'
 import { CategorySchema, ShapeSchema, type Category } from './furniture-model'
-import { normalizeDegrees } from './geometry/math'
+import { distance, normalizeDegrees } from './geometry/math'
 import { fitOpening, hostLength } from './geometry/openings'
+import { fitWallInRoom } from './geometry/walls'
 import { MIN_OPENING_WIDTH, ROOM_SIDES } from './opening'
 import { ROOM_LIMITS, rectangleOutline, roomSize } from './room'
-import { HALF_WALL_HEIGHT, WallTypeSchema, type WallType } from './wall'
+import { HALF_WALL_HEIGHT, WALL_LIMITS, WallTypeSchema, type WallType } from './wall'
 import { SceneSchema, type Scene } from './scene'
 
 export type ImportResult = { ok: true; scene: Scene } | { ok: false; error: string }
@@ -17,7 +18,8 @@ export type ImportResult = { ok: true; scene: Scene } | { ok: false; error: stri
  * names of the original prototype (`arm`, `side`, `pos`, `t`, `h`, `w`), coerce
  * numbers, fix colors and drop what cannot be repaired. Values are English only:
  * an unknown category becomes `other` and an unknown wall type `full`. The outline
- * becomes a rectangle from 0,0 with sides clamped to ROOM_LIMITS, and a window is
+ * becomes a rectangle from 0,0 with sides clamped to ROOM_LIMITS, an interior wall is
+ * brought back inside it (shorter if it has to be), and a window is
  * narrowed and moved to fit in its host wall. References
  * are repaired too: a repeated id gets a fresh one, and what points to nothing (an
  * instance of an unknown model, a window on an unknown wall) is dropped. The result
@@ -77,15 +79,16 @@ function normalizeModel(raw: Raw) {
 function normalizeWall(raw: Raw) {
   const a = point(raw.a)
   const b = point(raw.b)
-  if (!a || !b) return null
+  // A wall without length cannot be drawn or selected: drop it.
+  if (!a || !b || distance(a, b) < 1) return null
   const type: WallType = WallTypeSchema.safeParse(raw.type).data ?? 'full'
   return {
     id: cleanId(raw.id, 'w'),
     type,
     a,
     b,
-    thickness: clampNum(raw.thickness ?? raw.t, 10, 2, 60),
-    height: clampNum(raw.height ?? raw.h, HALF_WALL_HEIGHT, 1, 600),
+    thickness: clampNum(raw.thickness ?? raw.t, 10, WALL_LIMITS.thickness.min, WALL_LIMITS.thickness.max),
+    height: clampNum(raw.height ?? raw.h, HALF_WALL_HEIGHT, WALL_LIMITS.height.min, WALL_LIMITS.height.max),
     bulge: type === 'curved' ? num(raw.bulge, 0) : 0,
   }
 }
@@ -160,7 +163,7 @@ export function parseScene(input: unknown): ImportResult {
     ),
   }))
   // The room sides are reserved, so that a wall id never shadows e0–e3 as a window host.
-  const walls = dedupeIds(
+  const normalizedWalls = dedupeIds(
     list(room.walls)
       .filter(isObject)
       .map(normalizeWall)
@@ -172,6 +175,7 @@ export function parseScene(input: unknown): ImportResult {
   const farthest = roomSize({ outline: list(room.outline).map(point).filter((p) => p !== null) })
   const { min, max } = ROOM_LIMITS.side
   const outline = rectangleOutline(clampNum(farthest.length, min, min, max), clampNum(farthest.width, min, min, max))
+  const walls = normalizedWalls.map((w) => fitWallInRoom(w, roomSize({ outline })))
   const openings = dedupeIds(
     list(room.openings)
       .filter(isObject)

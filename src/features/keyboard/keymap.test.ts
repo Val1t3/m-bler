@@ -9,8 +9,8 @@ const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({
   ...modifiers,
 })
 
-const selected = { furnitureSelected: true }
-const nothing = { furnitureSelected: false }
+const selected = { selected: 'furniture' } as const
+const nothing = {}
 
 describe('resolveShortcut', () => {
   it.each([
@@ -48,5 +48,14 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(press('r', { ctrlKey: true }), selected)).toBeUndefined()
     expect(resolveShortcut(press('ArrowUp', { metaKey: true }), selected)).toBeUndefined()
     expect(resolveShortcut(press('x'), selected)).toBeUndefined()
+  })
+
+  it('moves, duplicates and removes the selected wall, but does not rotate it', () => {
+    const wall = { selected: 'wall' } as const
+    expect(resolveShortcut(press('ArrowUp'), wall)).toEqual({ type: 'nudge', dx: 0, dy: -1, large: false })
+    expect(resolveShortcut(press('d', { metaKey: true }), wall)).toEqual({ type: 'duplicate' })
+    expect(resolveShortcut(press('Delete'), wall)).toEqual({ type: 'remove' })
+    expect(resolveShortcut(press('r'), wall)).toBeUndefined()
+    expect(resolveShortcut(press(','), wall)).toBeUndefined()
   })
 })

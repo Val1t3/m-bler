@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectInstance } from '@/store/selectors'
+import { selectInstance, selectWall } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
 import { resolveShortcut, type Command } from './keymap'
 
@@ -15,6 +15,7 @@ function run(command: Command): void {
   const layout = useLayoutStore.getState()
   const ui = useUiStore.getState()
   const id = ui.selection?.kind === 'furniture' ? ui.selection.id : undefined
+  const wallId = ui.selection?.kind === 'wall' ? ui.selection.id : undefined
   switch (command.type) {
     case 'undo':
       return layout.undo()
@@ -27,16 +28,22 @@ function run(command: Command): void {
     case 'duplicate': {
       const copy = id && layout.duplicateInstance(id)
       if (copy) ui.select({ kind: 'furniture', id: copy })
+      const wallCopy = wallId && layout.duplicateWall(wallId)
+      if (wallCopy) ui.select({ kind: 'wall', id: wallCopy })
       return
     }
     case 'remove':
-      return id ? layout.removeInstance(id) : undefined
+      if (id) layout.removeInstance(id)
+      if (wallId) layout.deleteWall(wallId)
+      return
     case 'rotate':
       return id ? layout.rotateInstance(id, command.degrees) : undefined
     case 'nudge': {
       const instance = selectInstance(id)(layout)
       const step = command.large ? ui.gridSize : 1
       if (instance) layout.moveInstance(instance.id, instance.x + command.dx * step, instance.y + command.dy * step)
+      const wall = selectWall(wallId)(layout)
+      if (wall) layout.moveWall(wall.id, wall.a[0] + command.dx * step, wall.a[1] + command.dy * step)
       return
     }
     default: {
@@ -52,7 +59,7 @@ export function useKeyboardShortcuts(): void {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTypingOrInDialog(e.target)) return
       const selection = useUiStore.getState().selection
-      const command = resolveShortcut(e, { furnitureSelected: selection?.kind === 'furniture' })
+      const command = resolveShortcut(e, { selected: selection?.kind === 'opening' ? undefined : selection?.kind })
       if (!command) return
       e.preventDefault()
       run(command)

@@ -1,0 +1,37 @@
+import { MousePointer2, RectangleVertical, Spline, SquareSplitVertical, type LucideIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useUiStore, type Tool } from '@/store/ui-store'
+
+/** The tools of the plan; the window tool comes with the windows. */
+const TOOL_BUTTONS: readonly { id: Tool; label: string; title: string; icon: LucideIcon }[] = [
+  { id: 'select', label: 'Select', title: 'Select and move (Escape)', icon: MousePointer2 },
+  { id: 'wall', label: 'Wall', title: 'Draw a full-height wall', icon: RectangleVertical },
+  { id: 'half-wall', label: 'Half wall', title: 'Draw a half wall (counter, open kitchen)', icon: SquareSplitVertical },
+  { id: 'curved-wall', label: 'Curved', title: 'Draw a curved wall', icon: Spline },
+]
+
+/** What a press on the plan does: select and move, or draw a wall. */
+export function ToolBar() {
+  const tool = useUiStore((s) => s.tool)
+  const setTool = useUiStore((s) => s.setTool)
+  return (
+    <div role="group" aria-label="Tools" className="flex flex-wrap gap-1 rounded-3xl bg-card p-1 shadow-panel">
+      {TOOL_BUTTONS.map(({ id, label, title, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          title={title}
+          aria-pressed={tool === id}
+          onClick={() => setTool(id)}
+          className={cn(
+            'flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors',
+            tool === id ? 'bg-primary text-primary-foreground' : 'hover:bg-accent',
+          )}
+        >
+          <Icon aria-hidden="true" className="size-4" />
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}

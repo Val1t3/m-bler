@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { CATEGORY_IDS, type Category } from '@/domain/furniture-model'
+import type { WallType } from '@/domain/wall'
 import { useLayoutStore, type PlacementSource } from './layout-store'
 import { selectionExists } from './selectors'
 
@@ -11,6 +12,13 @@ export const UI_STORAGE_KEY = 'mobler-ui-v1'
 /** Plan tools: select and move, draw a full / half / curved wall, place a window. */
 export const TOOLS = ['select', 'wall', 'half-wall', 'curved-wall', 'window'] as const
 export type Tool = (typeof TOOLS)[number]
+
+/** The type of wall each drawing tool builds; the other tools draw no wall. */
+export const WALL_TOOL_TYPES: Readonly<Partial<Record<Tool, WallType>>> = {
+  wall: 'full',
+  'half-wall': 'half',
+  'curved-wall': 'curved',
+}
 
 /** The 2D plan alone, the plan and the 3D view side by side, or the 3D view alone. */
 export const VIEW_MODES = ['2d', 'both', '3d'] as const
@@ -91,7 +99,9 @@ interface UiState {
   flash: Flash | null
 
   select: (selection: Selection | null) => void
+  /** The building tools work on the plan: picking one shows it next to the 3D view if it was hidden. */
   setTool: (tool: Tool) => void
+  /** Hiding the plan goes back to the select tool. */
   setViewMode: (mode: ViewMode) => void
   /** Ignores a size that is not one of GRID_SIZES. */
   setGridSize: (size: number) => void
@@ -131,8 +141,8 @@ export const useUiStore = create<UiState>()(
       flash: null,
 
       select: (selection) => set({ selection }),
-      setTool: (tool) => set({ tool }),
-      setViewMode: (viewMode) => set({ viewMode }),
+      setTool: (tool) => set((s) => ({ tool, viewMode: tool !== 'select' && s.viewMode === '3d' ? 'both' : s.viewMode })),
+      setViewMode: (viewMode) => set((s) => ({ viewMode, tool: viewMode === '3d' ? 'select' : s.tool })),
       setGridSize: (size) => {
         if (isGridSize(size)) set({ gridSize: size })
       },

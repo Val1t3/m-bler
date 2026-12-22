@@ -12,6 +12,7 @@ import { selectInstance, selectInstanceCounts, selectIssues, selectModel, select
 import { useUiStore } from '@/store/ui-store'
 import { CATEGORY_OPTIONS, RETURN_SIDE_OPTIONS, SHAPE_OPTIONS } from './furniture-options'
 import { Field } from './Field'
+import { ACTION_CLASS, DESTRUCTIVE_ACTION_CLASS, WARNING_CLASS } from './inspector-styles'
 import { InspectorMessage } from './InspectorMessage'
 import { SelectField } from './SelectField'
 
@@ -19,8 +20,6 @@ import { SelectField } from './SelectField'
 const ROTATION_STEP = 15
 
 const SIZE_LABELS = ['Width', 'Depth', 'Height'] as const
-
-const actionClass = 'min-h-9 rounded-full bg-secondary px-3 text-sm shadow-none hover:bg-accent hover:text-accent-foreground'
 
 /**
  * The inspector of the selected piece of furniture: quick actions, warnings, distances to the
@@ -54,15 +53,15 @@ export function FurnitureInspector({ instanceId }: { instanceId: string }) {
         {CATEGORIES[model.category].label} · {model.size.join(' × ')} cm
       </p>
       <div role="group" aria-label="Furniture actions" className="my-3 flex flex-wrap gap-1.5">
-        <Button variant="secondary" className={actionClass} aria-label={`Rotate left by ${ROTATION_STEP}°`} onClick={() => layout().rotateInstance(instance.id, -ROTATION_STEP)}>
+        <Button variant="secondary" className={ACTION_CLASS} aria-label={`Rotate left by ${ROTATION_STEP}°`} onClick={() => layout().rotateInstance(instance.id, -ROTATION_STEP)}>
           ↺ {ROTATION_STEP}°
         </Button>
-        <Button variant="secondary" className={actionClass} aria-label={`Rotate right by ${ROTATION_STEP}°`} onClick={() => layout().rotateInstance(instance.id, ROTATION_STEP)}>
+        <Button variant="secondary" className={ACTION_CLASS} aria-label={`Rotate right by ${ROTATION_STEP}°`} onClick={() => layout().rotateInstance(instance.id, ROTATION_STEP)}>
           ↻ {ROTATION_STEP}°
         </Button>
         <Button
           variant="secondary"
-          className={actionClass}
+          className={ACTION_CLASS}
           onClick={() => {
             const copy = layout().duplicateInstance(instance.id)
             if (copy) useUiStore.getState().select({ kind: 'furniture', id: copy })
@@ -72,15 +71,15 @@ export function FurnitureInspector({ instanceId }: { instanceId: string }) {
         </Button>
         <Button
           variant="secondary"
-          className={cn(actionClass, 'text-destructive hover:text-destructive')}
+          className={DESTRUCTIVE_ACTION_CLASS}
           onClick={() => layout().removeInstance(instance.id)}
         >
           Remove
         </Button>
       </div>
-      {issue?.out && <p className="my-1.5 rounded-[14px] bg-destructive/15 px-3 py-2 text-sm font-extrabold text-destructive">Goes past the walls of the room.</p>}
-      {issue?.hit && <p className="my-1.5 rounded-[14px] bg-destructive/15 px-3 py-2 text-sm font-extrabold text-destructive">Overlaps another piece of furniture.</p>}
-      {issue?.wall && <p className="my-1.5 rounded-[14px] bg-destructive/15 px-3 py-2 text-sm font-extrabold text-destructive">Overlaps an interior wall.</p>}
+      {issue?.out && <p className={WARNING_CLASS}>Goes past the walls of the room.</p>}
+      {issue?.hit && <p className={WARNING_CLASS}>Overlaps another piece of furniture.</p>}
+      {issue?.wall && <p className={WARNING_CLASS}>Overlaps an interior wall.</p>}
       <p className="my-2 rounded-[14px] bg-secondary px-3 py-2 text-sm">
         Distance to the walls (cm):{' '}
         {distances.map(([side, gap], k) => (

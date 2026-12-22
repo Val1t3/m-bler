@@ -77,4 +77,19 @@ describe('useKeyboardShortcuts', () => {
     fireEvent.keyDown(getByRole('textbox'), { key: 'Delete' })
     expect(instance(id)).toBeDefined()
   })
+
+  it('moves, duplicates and deletes the selected wall', () => {
+    const id = useLayoutStore.getState().addWall('full', [100, 100], [200, 100]) ?? ''
+    const walls = () => useLayoutStore.getState().scene.room.walls
+    useUiStore.getState().select({ kind: 'wall', id })
+    key('ArrowRight')
+    key('ArrowDown', { shiftKey: true })
+    expect(walls()[0]).toMatchObject({ a: [101, 110], b: [201, 110] })
+    key('d', { ctrlKey: true })
+    expect(walls()).toHaveLength(2)
+    expect(useUiStore.getState().selection).toEqual({ kind: 'wall', id: walls()[1].id })
+    key('Delete')
+    expect(walls().map((w) => w.id)).toEqual([id])
+    expect(useUiStore.getState().selection).toBeNull()
+  })
 })

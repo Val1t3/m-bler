@@ -18,8 +18,8 @@ export interface KeyPress {
 }
 
 export interface KeyContext {
-  /** True when a piece of furniture is selected: the editing keys act on it. */
-  furnitureSelected: boolean
+  /** What the editing keys act on, if anything; only furniture can be rotated. */
+  selected?: 'furniture' | 'wall'
 }
 
 const ARROWS: Record<string, [number, number]> = {
@@ -34,24 +34,26 @@ const ROTATIONS: Record<string, number> = { ',': -15, ';': 15 }
 
 /**
  * The shortcuts of the plan, as a pure function: Ctrl (or ⌘) + Z / Shift + Z / Y to undo and
- * redo, Escape, and for the selected furniture: arrows to nudge (a grid square with Shift),
- * `,` `;` R to rotate by 15° (Shift + R: 90°), Ctrl + D to duplicate, Delete to remove.
+ * redo, Escape, and for the selected furniture or wall: arrows to nudge (a grid square with
+ * Shift), Ctrl + D to duplicate, Delete to remove; for furniture, `,` `;` R to rotate by 15°
+ * (Shift + R: 90°).
  * Undefined when the key does nothing, so the browser keeps its default behavior.
  */
-export function resolveShortcut(press: KeyPress, { furnitureSelected }: KeyContext): Command | undefined {
+export function resolveShortcut(press: KeyPress, { selected }: KeyContext): Command | undefined {
   const { key, shiftKey } = press
   const command = press.ctrlKey || press.metaKey
   const letter = key.toLowerCase()
   if (command && letter === 'z') return shiftKey ? { type: 'redo' } : { type: 'undo' }
   if (command && letter === 'y') return { type: 'redo' }
   if (key === 'Escape') return { type: 'escape' }
-  if (!furnitureSelected) return undefined
+  if (!selected) return undefined
   if (command && letter === 'd') return { type: 'duplicate' }
   if (command) return undefined
   if (key === 'Delete' || key === 'Backspace') return { type: 'remove' }
-  if (key in ROTATIONS) return { type: 'rotate', degrees: ROTATIONS[key] }
-  if (letter === 'r') return { type: 'rotate', degrees: shiftKey ? 90 : 15 }
   const arrow = ARROWS[key]
   if (arrow) return { type: 'nudge', dx: arrow[0], dy: arrow[1], large: shiftKey }
+  if (selected !== 'furniture') return undefined
+  if (key in ROTATIONS) return { type: 'rotate', degrees: ROTATIONS[key] }
+  if (letter === 'r') return { type: 'rotate', degrees: shiftKey ? 90 : 15 }
   return undefined
 }

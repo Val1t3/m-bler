@@ -23,6 +23,16 @@ describe('useUiStore', () => {
     expect(ui()).toMatchObject({ selection: { kind: 'wall', id: 'w' }, tool: 'curved-wall', viewMode: 'both' })
   })
 
+  it('keeps the plan visible while a building tool is active', () => {
+    ui().setViewMode('3d')
+    ui().setTool('wall')
+    expect(ui()).toMatchObject({ tool: 'wall', viewMode: 'both' })
+    ui().setViewMode('3d')
+    expect(ui()).toMatchObject({ tool: 'select', viewMode: '3d' })
+    ui().setTool('select')
+    expect(ui().viewMode).toBe('3d')
+  })
+
   it('accepts only the offered grid sizes', () => {
     ui().setGridSize(25)
     ui().setGridSize(7)

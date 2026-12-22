@@ -8,7 +8,9 @@ import { useKeyboardShortcuts } from '@/features/keyboard/useKeyboardShortcuts'
 import { Plan2D } from '@/features/plan2d/Plan2D'
 import { AppHeader } from '@/features/shell/AppHeader'
 import { AppShell } from '@/features/shell/AppShell'
+import { PlanHint } from '@/features/shell/PlanHint'
 import { StatusBar } from '@/features/shell/StatusBar'
+import { ToolBar } from '@/features/shell/ToolBar'
 import { ViewErrorBoundary } from '@/features/shell/ViewErrorBoundary'
 import { ViewModeSwitch } from '@/features/shell/ViewModeSwitch'
 import { cn } from '@/lib/utils'
@@ -38,12 +40,8 @@ function App() {
                 <Scan aria-hidden="true" />
                 Recenter
               </Button>
-              {viewMode !== '3d' && (
-                <small className="basis-full text-center text-[13px] text-muted-foreground">
-                  {viewMode === 'both' && '2D plan · '}
-                  Wheel: zoom · drag the background: pan · Alt: no snapping
-                </small>
-              )}
+              <ToolBar />
+              <PlanHint />
             </div>
             <div
               className={cn(

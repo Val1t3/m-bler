@@ -15,6 +15,13 @@ export const WALL_TYPE_LABELS: Record<WallType, string> = {
 /** Default height of a half wall, in cm (a bar counter). */
 export const HALF_WALL_HEIGHT = 110
 
+/** Limits of an interior wall, in cm. The longest one is the diagonal of the largest room, rounded up. */
+export const WALL_LIMITS = {
+  length: { min: 10, max: 4300 },
+  thickness: { min: 2, max: 60 },
+  height: { min: 1, max: 600 },
+} as const
+
 /**
  * An interior wall, drawn as a segment from `a` to `b` (its center line).
  * `bulge` is the signed sagitta of a curved wall: the distance from the chord to the top of the arc.
@@ -25,9 +32,40 @@ export const WallSchema = z.object({
   type: WallTypeSchema,
   a: PointSchema,
   b: PointSchema,
-  thickness: z.number().min(2).max(60).default(10),
-  height: z.number().min(1).max(600).default(HALF_WALL_HEIGHT),
+  thickness: z.number().min(WALL_LIMITS.thickness.min).max(WALL_LIMITS.thickness.max).default(10),
+  height: z.number().min(WALL_LIMITS.height.min).max(WALL_LIMITS.height.max).default(HALF_WALL_HEIGHT),
   bulge: z.number().default(0),
 })
 
 export type Wall = z.infer<typeof WallSchema>
+
+export const WALL_LENGTH_MESSAGE = `The length must be between ${WALL_LIMITS.length.min} and ${WALL_LIMITS.length.max} cm.`
+
+/** A number in cm within `limits`, with one message for anything else. */
+const measure = ({ min, max }: { min: number; max: number }, message: string) =>
+  z.number({ error: message }).min(min, message).max(max, message)
+
+const coordinate = z.number({ error: 'Enter a number.' })
+const end = z.tuple([coordinate, coordinate])
+
+/**
+ * What the inspector and the handles of the plan send to edit a wall, each field optional, in
+ * cm: `length` moves the end `b` along the wall. The messages are shown to the user. The
+ * store checks what depends on the wall itself: the bulge against the length, and the ends.
+ */
+export const WallDraftSchema = z
+  .object({
+    type: WallTypeSchema,
+    a: end,
+    b: end,
+    length: measure(WALL_LIMITS.length, WALL_LENGTH_MESSAGE),
+    thickness: measure(
+      WALL_LIMITS.thickness,
+      `The thickness must be between ${WALL_LIMITS.thickness.min} and ${WALL_LIMITS.thickness.max} cm.`,
+    ),
+    height: measure(WALL_LIMITS.height, `The height must be between ${WALL_LIMITS.height.min} and ${WALL_LIMITS.height.max} cm.`),
+    bulge: coordinate,
+  })
+  .partial()
+
+export type WallDraft = z.input<typeof WallDraftSchema>

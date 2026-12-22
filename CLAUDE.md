@@ -106,8 +106,8 @@ src/
     catalog.ts        categories, furniture templates, createModel, demo scene
     import.ts         tolerant parsing of imported JSON (English values only), serialization
     geometry/         pure functions: math, furniture outlines (L-shaped corner sofa), SAT collisions
-                      and conflicts, snapping, room stats, window placement in its host wall;
-                      wall geometry (planned)
+                      and conflicts, snapping, room stats, window placement in its host wall,
+                      interior walls (walls.ts: arc, outline, segments for the collisions, edits)
   store/
     layout-store.ts   the scene (single source of truth) + actions, undo/redo history, persistence
     history.ts        pure undo/redo stacks (50 steps), used by the layout store
@@ -116,17 +116,18 @@ src/
     selectors.ts      derived data: current layout, conflicts, counters (memoized)
   features/
     shell/            AppShell (page grid), AppHeader (room name, New room, undo/redo, export), StatusBar (counters,
-                      flash message), ViewModeSwitch (2D / both / 3D), ViewErrorBoundary; tool switch (planned)
+                      flash message), ViewModeSwitch (2D / both / 3D), ToolBar (select, walls) and PlanHint, ViewErrorBoundary
     catalog/          CatalogTray (tabs, search, category filter, ×N badges, fold), FurnitureThumbnail,
                       catalog-entries.ts (pure list and filter), useCatalogDrag (drag a thumbnail onto the plan)
     plan2d/           Konva plan: viewport.ts (pure world ↔ screen math, fit, zoom, pan) + useViewport,
-                      RoomLayer and GridPattern, FurnitureShape (rotation handle), DropGhost, ClearanceLines,
-                      usePlanInteractions (select, move, rotate, pan), MiniToolbar, GridSizeSelect
+                      RoomLayer and GridPattern, FurnitureShape (rotation handle), WallShape and WallOverlay (length, handles),
+                      DropGhost, ClearanceLines, usePlanInteractions (select, move, rotate, pan, draw and reshape walls),
+                      MiniToolbar and WallToolbar, GridSizeSelect
     view3d/           R3F scene, lazy-loaded: geometry.ts (pure: plan → 3D coordinates, furniture and wall geometry, cut walls,
-                      default camera), CameraRig (orbit, pan, zoom, fit), Room3D (parquet, outer walls), Furniture3D,
-                      Lights; interior walls and windows (planned)
-    inspector/        InspectorPanel (foldable): RoomInspector, FurnitureInspector; Field / SelectField commit on the
-                      native change event (Enter, blur), one undo step per edit; wall and window inspectors (planned)
+                      default camera), CameraRig (orbit, pan, zoom, fit), Room3D (parquet, outer walls), Furniture3D and
+                      InteriorWall3D (on SelectableSolid: edges, tint, click), Lights; windows (planned)
+    inspector/        InspectorPanel (foldable): RoomInspector, FurnitureInspector, WallInspector; Field / SelectField commit on the
+                      native change event (Enter, blur), one undo step per edit; window inspector (planned)
     dialogs/          AppDialogs renders the dialog requested in ui-store: RoomDialog, FurnitureDialog (new, from a
                       template, edit, delete), ExportImportDialog, ConfirmDialog
     keyboard/         keymap.ts (pure: key press → command) + useKeyboardShortcuts (runs it on the stores)
@@ -145,7 +146,7 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - **Business logic lives in `domain/geometry` as pure functions** (collisions, snapping, wall and window geometry). Konva and R3F components only draw the state and turn gestures into store actions. This is what makes the logic testable, since canvases do not run in jsdom.
 - `src/store/`: the layout store is the **single source of truth** for the scene. Views read it through narrow selectors (`useLayoutStore((s) => s.x)`) and change it through its actions. Update actions that validate user input return an error message (`string | undefined`) that the inspector shows.
 - Actions that create something return its id (`placeFurniture`, `duplicateInstance`…), so the caller can select it: the layout store never imports `ui-store`. `ui-store` drops a selection whose item no longer exists in the scene.
-- Form input has its own zod schemas with user-facing messages (`FurnitureDraftSchema`, `RoomDraftSchema`); the store actions validate with them.
+- Form input has its own zod schemas with user-facing messages (`FurnitureDraftSchema`, `RoomDraftSchema`, `WallDraftSchema`); the store actions validate with them.
 - History: one snapshot per discrete action. A drag calls `beginGesture()` on its first move, then updates without snapshots, and `endGesture()` when it ends, so one drag is one undo step. The history is not persisted.
 - Persistence: zustand `persist` saves only the scene (key `mobler-scene-v1`) and, in `ui-store`, the grid size and the collapsed panels (key `mobler-ui-v1`). On load the scene goes through `parseScene`, and the demo scene stays if it cannot be repaired.
 - UI state that is not part of the scene (selection, tool, view mode `2d | both | 3d`, grid size, catalog filters, collapsed panels) goes into `ui-store`. The 2D viewport (pan/zoom) and the 3D camera are view state and stay local to their feature; "Recenter" reaches them through the `fitRequest` counter of `ui-store`.
@@ -153,6 +154,9 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - Dialogs are opened from several features (the furniture form from the catalog, the plan's mini toolbar and the header), so the request is `dialog` in `ui-store` (`openDialog` / `closeDialog`, not persisted) and `features/dialogs/AppDialogs` renders it. Short warnings after an action go through `showFlash`; the status bar shows them for 5 s.
 - The inspector shows the store's values and keeps what the user types as a local draft until it is committed; the store action validates it and returns the message shown under the fields. A refused value puts the stored one back.
 - The plan's Konva stage carries the viewport transform (scale and offset), so every shape is drawn in world centimeters; only `plan2d/viewport.ts` converts to screen pixels. Gestures go through `usePlanInteractions`, with one undo step per drag (`beginGesture` on the first move). Keyboard shortcuts go through the pure keymap in `features/keyboard/keymap.ts`, never through `keydown` listeners in components.
+- Interior walls: `a` and `b` are the ends of the center line; `bulge` is the signed height of the arc of a curved wall, positive on the right going from `a` to `b` on the plan. A full wall takes its height from the room (`wallHeight`), never from its own `height`. `updateWall` serves both the inspector and the handles of the plan. An action that changes a wall keeps its windows valid: they are moved back inside it, only full walls hold them, and deleting the wall deletes them.
+- Interior walls never leave the room (`isWallInRoom`, checked by `SceneSchema`): the center line stays on the floor, and the body goes no further than the outer walls, so that a slanted wall can still join one. Drawing and dragging stop at the outer walls, `moveWall`, `updateRoom` and imports bring walls back with `fitWallInRoom`, and `updateWall` refuses typed ends, length or bulge that would take the wall out (a new thickness or type moves it back inside instead).
+- A wall being drawn is gesture state local to `usePlanInteractions`; it enters the scene on release (`addWall`), and Escape gives it up. The tool stays active for the next wall. A building tool needs the plan: `setTool` leaves the 3D-only view, and `setViewMode('3d')` goes back to the select tool.
 - `src/features/view3d/` is loaded with `React.lazy` in `App.tsx` to keep three.js out of the initial bundle. Keep this split.
 - The 3D view draws on demand (`frameloop="demand"`): a frame is rendered when the scene, the camera or a prop changes, so anything that changes three.js objects outside React props must call `invalidate()`. An outer wall that stands between the camera and the room is cut down to a low wall (`hidesRoom`), as in build mode. Geometries and textures built with `useMemo` are freed with `useDisposable`.
 - Theme: the peach / cream / teal palette is defined once in `src/index.css` as `light-dark()` tokens, mapped onto the shadcn variables plus app tokens (`--warm`, `--warn`, `--wall`, `--floor`, `--plan`, `--grid`; `--furniture-*` and `--conflict-outline` stay the same in both schemes, since they sit over the color the user picked). Konva and three.js cannot read CSS variables: read them with `useThemeColors` (`lib/theme-colors.ts`), through `usePlanColors` in 2D and `useSceneColors` in 3D. The materials and lights of the 3D view (`--view3d-*`, `--parquet-*`, `--light-*`) are the same in both schemes, except its backdrop. Fonts: Nunito (text) and Fredoka (headings, `font-display`), from `@fontsource`.
