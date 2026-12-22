@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lengthRangeTag } from '../lib/length-tags'
 import { PointSchema } from './geometry/math'
 
 /** Interior wall kinds: full height, half wall (counter, open kitchen), curved. */
@@ -39,7 +40,7 @@ export const WallSchema = z.object({
 
 export type Wall = z.infer<typeof WallSchema>
 
-export const WALL_LENGTH_MESSAGE = `The length must be between ${WALL_LIMITS.length.min} and ${WALL_LIMITS.length.max} cm.`
+export const WALL_LENGTH_MESSAGE = `The length must be between ${lengthRangeTag(WALL_LIMITS.length.min, WALL_LIMITS.length.max)}.`
 
 /** A number in cm within `limits`, with one message for anything else. */
 const measure = ({ min, max }: { min: number; max: number }, message: string) =>
@@ -50,8 +51,8 @@ const end = z.tuple([coordinate, coordinate])
 
 /**
  * What the inspector and the handles of the plan send to edit a wall, each field optional, in
- * cm: `length` moves the end `b` along the wall. The messages are shown to the user. The
- * store checks what depends on the wall itself: the bulge against the length, and the ends.
+ * cm: `length` moves the end `b` along the wall. The messages are shown to the user, their lengths
+ * as tags (see lib/length-tags). The store checks what depends on the wall itself: the bulge against the length, and the ends.
  */
 export const WallDraftSchema = z
   .object({
@@ -61,9 +62,9 @@ export const WallDraftSchema = z
     length: measure(WALL_LIMITS.length, WALL_LENGTH_MESSAGE),
     thickness: measure(
       WALL_LIMITS.thickness,
-      `The thickness must be between ${WALL_LIMITS.thickness.min} and ${WALL_LIMITS.thickness.max} cm.`,
+      `The thickness must be between ${lengthRangeTag(WALL_LIMITS.thickness.min, WALL_LIMITS.thickness.max)}.`,
     ),
-    height: measure(WALL_LIMITS.height, `The height must be between ${WALL_LIMITS.height.min} and ${WALL_LIMITS.height.max} cm.`),
+    height: measure(WALL_LIMITS.height, `The height must be between ${lengthRangeTag(WALL_LIMITS.height.min, WALL_LIMITS.height.max)}.`),
     bulge: coordinate,
   })
   .partial()

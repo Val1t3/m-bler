@@ -1,5 +1,6 @@
 import type { Context } from 'konva/lib/Context'
 import { Shape } from 'react-konva'
+import { CM_PER_INCH, type Units } from '@/lib/units'
 
 interface GridPatternProps {
   /** Area covered by the grid, from 0,0, in cm. */
@@ -7,16 +8,17 @@ interface GridPatternProps {
   width: number
   /** Size of a square, in cm. */
   gridSize: number
+  units: Units
   /** Screen pixels per cm. */
   scale: number
   color: string
   majorColor: string
 }
 
-/** Below this size on screen, in pixels, the small squares turn into noise: only the meter lines stay. */
+/** Below this size on screen, in pixels, the small squares turn into noise: only the major lines stay. */
 const MIN_SQUARE_PX = 4
-/** Spacing of the major lines, in cm. */
-const MAJOR_STEP = 100
+/** Spacing of the major lines, in cm: a meter, or 4 feet, a multiple of every grid size in inches. */
+const MAJOR_STEPS: Readonly<Record<Units, number>> = { metric: 100, imperial: 48 * CM_PER_INCH }
 
 function strokeLines(ctx: Context, length: number, width: number, step: number) {
   ctx.beginPath()
@@ -30,8 +32,8 @@ function strokeLines(ctx: Context, length: number, width: number, step: number) 
   }
 }
 
-/** The floor grid: a line every `gridSize` cm, and a darker one every meter. */
-export function GridPattern({ length, width, gridSize, scale, color, majorColor }: GridPatternProps) {
+/** The floor grid: a line every `gridSize` cm, and a darker one every meter or 4 feet. */
+export function GridPattern({ length, width, gridSize, units, scale, color, majorColor }: GridPatternProps) {
   return (
     <>
       {gridSize * scale >= MIN_SQUARE_PX && (
@@ -48,7 +50,7 @@ export function GridPattern({ length, width, gridSize, scale, color, majorColor 
       )}
       <Shape
         sceneFunc={(ctx, shape) => {
-          strokeLines(ctx, length, width, MAJOR_STEP)
+          strokeLines(ctx, length, width, MAJOR_STEPS[units])
           ctx.strokeShape(shape)
         }}
         stroke={majorColor}

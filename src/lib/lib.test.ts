@@ -1,5 +1,5 @@
 import { FALLBACK_COLOR, safeColor } from './color'
-import { formatCubicMeters, formatNumber, formatSquareMeters, parseNumberInput, pluralize } from './format'
+import { formatNumber, parseNumberInput, pluralize } from './format'
 import { createId } from './ids'
 
 describe('createId', () => {
@@ -15,11 +15,6 @@ describe('format', () => {
   it('rounds to one decimal and groups thousands', () => {
     expect(formatNumber(15.12)).toBe('15.1')
     expect(formatNumber(1250)).toBe('1,250')
-  })
-
-  it('converts areas and volumes from centimeters', () => {
-    expect(formatSquareMeters(420 * 360)).toBe('15.1 m²')
-    expect(formatCubicMeters(420 * 360 * 250)).toBe('37.8 m³')
   })
 
   it('reads typed numbers, an empty field being no number', () => {

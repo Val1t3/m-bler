@@ -11,6 +11,7 @@ import { duplicateAndSelectOpening } from '@/store/duplicate-opening'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectDoorways, selectHostSegments, selectInstances, selectIssues, selectModels, selectOpeningProblems, selectPlacementPreview, selectRoom, selectWallObstacles } from '@/store/selectors'
 import { OPENING_TOOL_TYPES, useUiStore } from '@/store/ui-store'
+import { useUnits } from '@/store/use-units'
 import { ClearanceLines } from './ClearanceLines'
 import { DropGhost } from './DropGhost'
 import { FurnitureShape } from './FurnitureShape'
@@ -55,6 +56,7 @@ export function Plan2D() {
   const doorways = useLayoutStore(selectDoorways)
   const selection = useUiStore((s) => s.selection)
   const tool = useUiStore((s) => s.tool)
+  const units = useUnits()
   const gridSize = useUiStore((s) => s.gridSize)
   const fitRequest = useUiStore((s) => s.fitRequest)
   const catalogDrag = useUiStore((s) => s.catalogDrag)
@@ -83,7 +85,7 @@ export function Plan2D() {
     boundingBox([...openingOutline(selectedOpening, selectedSegment), ...(selectedDoor ? doorSwing(selectedDoor, selectedSegment).sweep : [])])
   // The toolbar hangs under the dimensions of an opening of the top wall, instead of covering them.
   const selectedOpeningBottom =
-    selectedOpeningBox && Math.max(selectedOpeningBox.y2, openingLabel(selectedOpening, selectedSegment, OPENING_LABEL_OFFSET / scale).y)
+    selectedOpeningBox && Math.max(selectedOpeningBox.y2, openingLabel(selectedOpening, selectedSegment, OPENING_LABEL_OFFSET / scale, units).y)
   const ghostSegment = ghostOpening && hostSegment(room, ghostOpening.host)
   const toolbarShown = gesture === null || gesture === 'pan'
   const dropTarget = catalogDrag?.target
@@ -118,7 +120,7 @@ export function Plan2D() {
           y={viewport.transform.y}
           {...handlers}
         >
-          <RoomLayer length={length} width={width} gridSize={gridSize} scale={scale} fontSize={fontSize} colors={colors} />
+          <RoomLayer length={length} width={width} gridSize={gridSize} units={units} scale={scale} fontSize={fontSize} colors={colors} />
           <Layer>
             {room.walls.map((wall) => (
               <WallShape key={wall.id} wall={wall} roomHeight={room.height} selected={wall === selectedWall} colors={colors} />
@@ -152,7 +154,7 @@ export function Plan2D() {
               ) : null
             })}
             {selectedWall && (
-              <WallOverlay wall={selectedWall} handles={tool === 'select' ? WALL_HANDLES : DRAWING_HANDLES} scale={scale} fontSize={fontSize} colors={colors} />
+              <WallOverlay wall={selectedWall} handles={tool === 'select' ? WALL_HANDLES : DRAWING_HANDLES} units={units} scale={scale} fontSize={fontSize} colors={colors} />
             )}
             {selectedOpening && selectedSegment && (
               // The wall tools draw over the openings.
@@ -160,6 +162,7 @@ export function Plan2D() {
                 opening={selectedOpening}
                 segment={selectedSegment}
                 handles={tool === 'select' || OPENING_TOOL_TYPES[tool] !== undefined}
+                units={units}
                 scale={scale}
                 fontSize={fontSize}
                 colors={colors}
@@ -167,8 +170,8 @@ export function Plan2D() {
             )}
           </Layer>
           <Layer listening={false}>
-            {selectedBox && <ClearanceLines box={selectedBox} room={{ length, width }} fontSize={fontSize} colors={colors} />}
-            {draftWall && <WallOverlay wall={draftWall} handles={[]} scale={scale} fontSize={fontSize} colors={colors} />}
+            {selectedBox && <ClearanceLines box={selectedBox} room={{ length, width }} units={units} fontSize={fontSize} colors={colors} />}
+            {draftWall && <WallOverlay wall={draftWall} handles={[]} units={units} scale={scale} fontSize={fontSize} colors={colors} />}
             {ghostOpening && ghostSegment && (
               <>
                 <OpeningShape
@@ -179,7 +182,7 @@ export function Plan2D() {
                   ghost
                   colors={colors}
                 />
-                <OpeningOverlay opening={ghostOpening} segment={ghostSegment} handles={false} scale={scale} fontSize={fontSize} colors={colors} />
+                <OpeningOverlay opening={ghostOpening} segment={ghostSegment} handles={false} units={units} scale={scale} fontSize={fontSize} colors={colors} />
               </>
             )}
             {ghost && <DropGhost {...ghost} scale={scale} colors={colors} />}

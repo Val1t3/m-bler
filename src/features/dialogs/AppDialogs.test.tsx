@@ -69,6 +69,27 @@ describe('AppDialogs', () => {
       expect(ui()).toMatchObject({ dialog: null, selection: null, fitRequest: 1 })
     })
 
+    it('reads feet and inches, and keeps the exact centimeters of the lengths left alone', async () => {
+      act(() => ui().setUnits('imperial'))
+      open({ type: 'room' })
+      expect(screen.getByLabelText('Width (ft in)')).toHaveValue('11\' 9 3/4"')
+      await replace('Length (ft in)', "12'")
+      // Typed, then put back as it was shown.
+      await replace('Height (ft in)', '100')
+      await replace('Height (ft in)', '8\' 2 1/2"')
+      await userEvent.click(screen.getByRole('button', { name: 'Create the room' }))
+      expect(roomSize(scene().room)).toEqual({ length: 365.8, width: 360 })
+      expect(scene().room.height).toBe(250)
+    })
+
+    it('gives the limits in feet and inches, inside the ones in centimeters', async () => {
+      act(() => ui().setUnits('imperial'))
+      open({ type: 'room' })
+      await replace('Width (ft in)', 'wide')
+      await userEvent.click(screen.getByRole('button', { name: 'Create the room' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Length and width must be between 1\' 7 3/4" and 98\' 5".')
+    })
+
     it('can keep the furniture', async () => {
       open({ type: 'room' })
       await userEvent.click(screen.getByRole('checkbox', { name: /Remove the placed furniture/ }))
@@ -144,6 +165,16 @@ describe('AppDialogs', () => {
       await userEvent.selectOptions(screen.getByLabelText('Shape'), 'Box')
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(scene().models.at(-1)).toMatchObject({ name: 'Nook', shape: 'box' })
+    })
+
+    it('shows the seat depth fitted to the piece in feet and inches', async () => {
+      act(() => ui().setUnits('imperial'))
+      open({ type: 'new-furniture' })
+      await userEvent.type(screen.getByLabelText('Name'), 'Nook')
+      await userEvent.selectOptions(screen.getByLabelText('Shape'), 'Corner sofa (L-shaped)')
+      expect(screen.getByLabelText('Seat depth (ft in)')).toHaveValue('9 3/4"')
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(scene().models.at(-1)).toMatchObject({ size: [100, 50, 80], seatDepth: 25 })
     })
 
     it('shows the first validation message', async () => {

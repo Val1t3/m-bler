@@ -1,5 +1,6 @@
 import { SceneSchema, type Scene } from '@/domain/scene'
 import { wallLength } from '@/domain/geometry/walls'
+import { formatMessage } from '@/lib/units'
 import { useLayoutStore } from './layout-store'
 
 const initial = useLayoutStore.getState()
@@ -103,7 +104,7 @@ describe('updateWall', () => {
     [{ bulge: 201 }, 'The bulge must be between -200 and 200 cm.'],
     [{ a: [Number.NaN, 0] }, 'Enter a number.'],
   ])('refuses %o with a message', (input, message) => {
-    expect(store().updateWall('c', input)).toBe(message)
+    expect(formatMessage(store().updateWall('c', input), 'metric')).toBe(message)
     expect(steps()).toBe(0)
   })
 
@@ -113,7 +114,7 @@ describe('updateWall', () => {
 
   it('only lets a full wall hold windows', () => {
     expect(store().updateWall('w', { type: 'half' })).toMatch(/Remove the windows and doors of this wall first/)
-    expect(store().updateWall('w', { length: 15 })).toBe('A wall with windows or doors must be at least 20 cm long.')
+    expect(formatMessage(store().updateWall('w', { length: 15 }), 'metric')).toBe('A wall with windows or doors must be at least 20 cm long.')
   })
 
   it('keeps the windows inside a wall that gets shorter', () => {

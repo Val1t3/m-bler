@@ -1,6 +1,7 @@
 import { demoScene } from '@/domain/catalog'
 import { rectangleOutline } from '@/domain/room'
 import { SceneSchema } from '@/domain/scene'
+import { formatMessage } from '@/lib/units'
 import { useLayoutStore } from './layout-store'
 import { selectBuildableOpenings, selectDoorBlockers, selectDoorways, selectHostSegments, selectIssues, selectOpeningProblems } from './selectors'
 
@@ -96,7 +97,7 @@ describe('updateOpening', () => {
   ])('refuses %o', (input, message) => {
     const id = add()
     const before = store().scene
-    expect(store().updateOpening(id, input)).toBe(message)
+    expect(formatMessage(store().updateOpening(id, input), 'metric')).toBe(message)
     expect(store().scene).toBe(before)
   })
 
@@ -186,7 +187,7 @@ describe('doors', () => {
     expect(openings()[0].sill).toBe(0)
     expect(steps()).toBe(3)
     expect(store().updateOpening(id, { hinge: 'middle' })).toBeDefined()
-    expect(store().updateOpening(id, { width: 500 })).toBe('The door cannot be wider than its wall (400 cm).')
+    expect(formatMessage(store().updateOpening(id, { width: 500 }), 'metric')).toBe('The door cannot be wider than its wall (400 cm).')
   })
 
   it('leave a window without hinges', () => {

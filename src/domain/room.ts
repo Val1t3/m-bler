@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lengthRangeTag } from '../lib/length-tags'
 import { PointSchema, type Point } from './geometry/math'
 import { OpeningSchema } from './opening'
 import { WallSchema } from './wall'
@@ -64,14 +65,14 @@ export function roomSize(room: { outline: readonly Point[] }): { length: number;
   }
 }
 
-const SIDE_MESSAGE = `Length and width must be between ${ROOM_LIMITS.side.min} and ${ROOM_LIMITS.side.max} cm.`
-const HEIGHT_MESSAGE = `The ceiling height must be between ${ROOM_LIMITS.height.min} and ${ROOM_LIMITS.height.max} cm.`
+const SIDE_MESSAGE = `Length and width must be between ${lengthRangeTag(ROOM_LIMITS.side.min, ROOM_LIMITS.side.max)}.`
+const HEIGHT_MESSAGE = `The ceiling height must be between ${lengthRangeTag(ROOM_LIMITS.height.min, ROOM_LIMITS.height.max)}.`
 
 const side = z.number({ error: SIDE_MESSAGE }).min(ROOM_LIMITS.side.min, SIDE_MESSAGE).max(ROOM_LIMITS.side.max, SIDE_MESSAGE)
 
 /**
  * What the room form sends, in cm: `length` along x, `width` along y, ceiling `height`.
- * The messages are shown to the user. An empty name becomes "My room".
+ * The messages are shown to the user, their lengths as tags (see lib/length-tags). An empty name becomes "My room".
  */
 export const RoomDraftSchema = z.object({
   name: z

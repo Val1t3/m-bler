@@ -93,6 +93,16 @@ describe('OpeningInspector of a door', () => {
     expect(screen.getByText('This door goes above the ceiling: lower its height.')).toBeInTheDocument()
   })
 
+  it('shows and edits its dimensions in feet and inches', async () => {
+    act(() => useUiStore.getState().setUnits('imperial'))
+    showDoor('e3')
+    expect(screen.getByText('In the left wall · 2\' 8 3/4" × 6\' 8 1/4"')).toBeInTheDocument()
+    await enter('Width', '36')
+    expect(openings()[0]).toMatchObject({ type: 'door', width: 91.4 })
+    await enter('Width', "20'")
+    expect(screen.getByRole('alert')).toHaveTextContent('The door cannot be wider than its wall (9\' 10").')
+  })
+
   it('changes the hinges and the side, named as on the plan', async () => {
     // The bottom wall runs from right to left.
     showDoor('e2')

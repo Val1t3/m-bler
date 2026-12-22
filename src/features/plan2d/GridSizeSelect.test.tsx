@@ -18,6 +18,14 @@ describe('GridSizeSelect', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['1 cm', '2 cm', '5 cm', '10 cm', '20 cm', '25 cm', '50 cm', '100 cm'])
   })
 
+  it('offers grid squares in inches with imperial units', async () => {
+    useUiStore.getState().setUnits('imperial')
+    render(<GridSizeSelect />)
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['1/2"', '1"', '2"', '3"', '6"', '12"', '24"'])
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Size of a grid square' }), '12"')
+    expect(useUiStore.getState().gridSize).toBeCloseTo(30.48)
+  })
+
   it('changes the grid size of the plan', async () => {
     render(<GridSizeSelect />)
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Size of a grid square' }), '25 cm')

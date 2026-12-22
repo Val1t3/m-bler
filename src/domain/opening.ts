@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lengthRangeTag } from '../lib/length-tags'
 
 /** Narrowest window or door, in cm: a host wall shorter than this cannot hold one. */
 export const MIN_OPENING_WIDTH = 20
@@ -61,14 +62,14 @@ export type Door = z.infer<typeof DoorSchema>
 
 /** A number in cm within `limits`, with one message for anything else. */
 const measure = (name: string, { min, max }: { min: number; max: number }) => {
-  const message = `The ${name} must be between ${min} and ${max} cm.`
+  const message = `The ${name} must be between ${lengthRangeTag(min, max)}.`
   return z.number({ error: message }).min(min, message).max(max, message)
 }
 
 /**
  * What the inspector sends to edit a window or a door, each field optional, in cm. The messages
- * are shown to the user. The store checks what depends on the host wall (the position, and the
- * width), and ignores the fields of the other type: `sill` for a door, `hinge` and `swing` for a window.
+ * are shown to the user, their lengths as tags (see lib/length-tags). The store checks what depends
+ * on the host wall (the position, and the width), and ignores the fields of the other type: `sill` for a door, `hinge` and `swing` for a window.
  */
 export const OpeningDraftSchema = z
   .object({

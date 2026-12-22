@@ -111,12 +111,13 @@ src/
   store/
     layout-store.ts   the scene (single source of truth) + actions, undo/redo history, persistence
     history.ts        pure undo/redo stacks (50 steps), used by the layout store
-    ui-store.ts       selection, active tool, view mode, grid size, catalog filters, catalog drag, panels, fit requests,
+    ui-store.ts       selection, active tool, view mode, units, grid size, catalog filters, catalog drag, panels, fit requests,
                       the open dialog, the status bar's flash message
     selectors.ts      derived data: current layout, conflicts, problems and host walls of the windows and doors, furniture in the way of a door, counters (memoized)
+    use-units.ts      the units the user picked (hook)
     duplicate-opening.ts  duplicates a window or a door and selects the copy, or flashes that its wall is full (three callers)
   features/
-    shell/            AppShell (page grid), AppHeader (room name, New room, undo/redo, export), StatusBar (counters,
+    shell/            AppShell (page grid), AppHeader (room name, New room, units, undo/redo, export), StatusBar (counters,
                       flash message), ViewModeSwitch (2D / both / 3D), ToolBar (select, walls, window, door) and PlanHint, ViewErrorBoundary
     catalog/          CatalogTray (tabs, search, category filter, ×N badges, fold), FurnitureThumbnail,
                       catalog-entries.ts (pure list and filter), useCatalogDrag (drag a thumbnail onto the plan)
@@ -127,13 +128,14 @@ src/
     view3d/           R3F scene, lazy-loaded: geometry.ts (pure: plan → 3D coordinates, furniture and wall geometry, window and door holes and panels, cut walls,
                       default camera), CameraRig (orbit, pan, zoom, fit), Room3D (parquet, outer walls), Furniture3D and
                       InteriorWall3D, Window3D and Door3D (on SelectableSolid: edges, tint, click), Lights
-    inspector/        InspectorPanel (foldable): RoomInspector, FurnitureInspector, WallInspector, OpeningInspector; Field / SelectField commit on the
+    inspector/        InspectorPanel (foldable): RoomInspector, FurnitureInspector, WallInspector, OpeningInspector; Field / LengthField / SelectField commit on the
                       native change event (Enter, blur), one undo step per edit
     dialogs/          AppDialogs renders the dialog requested in ui-store: RoomDialog, FurnitureDialog (new, from a
                       template, edit, delete), ExportImportDialog, ConfirmDialog
     keyboard/         keymap.ts (pure: key press → command) + useKeyboardShortcuts (runs it on the stores)
-  lib/                cn, ids, number formatting, color validation, useThemeColors (theme tokens for the canvases)
-  components/         WithTooltip (themed tooltip around a button, used by every feature)
+  lib/                cn, ids, number formatting, units.ts (lengths, areas and volumes shown and read in cm or feet and inches),
+                      length-tags.ts (lengths inside messages), color validation, useThemeColors (theme tokens for the canvases)
+  components/         WithTooltip (themed tooltip around a button, used by every feature), LengthInput (length field of the forms)
   components/ui/      shadcn components (do not edit by hand, not linted)
 ```
 
@@ -150,8 +152,8 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - Actions that create something return its id (`placeFurniture`, `duplicateInstance`…), so the caller can select it: the layout store never imports `ui-store`. `ui-store` drops a selection whose item no longer exists in the scene.
 - Form input has its own zod schemas with user-facing messages (`FurnitureDraftSchema`, `RoomDraftSchema`, `WallDraftSchema`, `OpeningDraftSchema`); the store actions validate with them.
 - History: one snapshot per discrete action. A drag calls `beginGesture()` on its first move, then updates without snapshots, and `endGesture()` when it ends, so one drag is one undo step. The history is not persisted.
-- Persistence: zustand `persist` saves only the scene (key `mobler-scene-v1`) and, in `ui-store`, the grid size and the collapsed panels (key `mobler-ui-v1`). On load the scene goes through `parseScene`, and the demo scene stays if it cannot be repaired.
-- UI state that is not part of the scene (selection, tool, view mode `2d | both | 3d`, grid size, catalog filters, collapsed panels) goes into `ui-store`. The 2D viewport (pan/zoom) and the 3D camera are view state and stay local to their feature; "Recenter" reaches them through the `fitRequest` counter of `ui-store`.
+- Persistence: zustand `persist` saves only the scene (key `mobler-scene-v1`) and, in `ui-store`, the units, the grid size and the collapsed panels (key `mobler-ui-v1`). On load the scene goes through `parseScene`, and the demo scene stays if it cannot be repaired.
+- UI state that is not part of the scene (selection, tool, view mode `2d | both | 3d`, units, grid size, catalog filters, collapsed panels) goes into `ui-store`. The 2D viewport (pan/zoom) and the 3D camera are view state and stay local to their feature; "Recenter" reaches them through the `fitRequest` counter of `ui-store`.
 - The view mode is not persisted: it starts from `defaultViewMode` (plan and 3D view, or the plan alone between 1000 and 1300 px wide, where two views side by side are too small). At 1000 px and below, the page is one column and the views are stacked.
 - Features never import each other: what two features share goes through a store. A drag from the catalog onto the plan is `catalogDrag` in `ui-store` (not persisted): the tray starts it past a 5 px threshold and ends it on release, placing the piece at the drop target; the plan sets that target (snapped, null off the plan) while the pointer is over it and draws the ghost. Escape cancels it through the keymap.
 - Dialogs are opened from several features (the furniture form from the catalog, the plan's mini toolbar and the header), so the request is `dialog` in `ui-store` (`openDialog` / `closeDialog`, not persisted) and `features/dialogs/AppDialogs` renders it. Short warnings after an action go through `showFlash`; the status bar shows them for 5 s.
@@ -173,6 +175,9 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 ### Units and coordinate systems
 
 - The store uses **centimeters**, with rotation in **degrees**.
+- The units of `ui-store` (`metric` by default, or `imperial`) only change what is shown and typed: the scene, the exported JSON and the calculations stay in centimeters, and switching makes no undo step. Every length on screen goes through `lib/units.ts` (`formatLength`, `formatArea`…), and every length typed through `LengthInput` (dialogs) or `LengthField` (inspector), which hand over centimeters. Feet and inches are rounded to a quarter inch on screen, so a field left as it was shown is never saved again.
+- The domain and the store ignore the units: they write the lengths of their messages as tags in cm (`lib/length-tags.ts`), and the view shows the message with `formatMessage`. A limit is rounded to the inside of the allowed range. Errors about an imported file stay in cm, like the file.
+- The grid sizes depend on the units (`GRID_SIZES`), and switching takes the closest one. The arrow keys move by 1 cm or 1/2 inch, from the quarter inch shown (`nudgeLength`), since the scene is rounded to the millimeter.
 - The store's `x/y` for a piece of furniture is its **center**; rotation turns around that center.
 - In 2D, Konva uses world coordinates in centimeters with the y axis pointing down; the viewport converts them to screen pixels.
 - In 3D, **1 three.js unit = 1 m** (constant `CM = 0.01`). The 2D plan's `y` becomes the 3D `z`, the 3D `y` is height, and rotation is inverted around the Y axis.

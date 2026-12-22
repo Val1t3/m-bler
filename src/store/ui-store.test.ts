@@ -1,5 +1,5 @@
 import { useLayoutStore } from './layout-store'
-import { defaultViewMode, UI_STORAGE_KEY, useUiStore } from './ui-store'
+import { defaultViewMode, GRID_SIZES, UI_STORAGE_KEY, useUiStore } from './ui-store'
 
 const initialUi = useUiStore.getState()
 const initialLayout = useLayoutStore.getState()
@@ -49,6 +49,17 @@ describe('useUiStore', () => {
     ui().setGridSize(25)
     ui().setGridSize(7)
     expect(ui().gridSize).toBe(25)
+  })
+
+  it('takes the closest grid size when the units change, and leaves the scene alone', () => {
+    const { scene, history } = useLayoutStore.getState()
+    ui().setUnits('imperial')
+    expect(ui()).toMatchObject({ units: 'imperial', gridSize: 3 * 2.54 })
+    ui().setGridSize(10)
+    expect(ui().gridSize).toBe(3 * 2.54)
+    ui().setUnits('metric')
+    expect(ui()).toMatchObject({ units: 'metric', gridSize: 10 })
+    expect(useLayoutStore.getState()).toMatchObject({ scene, history })
   })
 
   it('counts the requests to recenter the view, without saving them', () => {
@@ -136,22 +147,42 @@ describe('useUiStore', () => {
     expect(ui().flash).toBeNull()
   })
 
-  it('saves only the grid size and the folded panels', () => {
+  it('saves only the units, the grid size and the folded panels', () => {
     ui().setGridSize(50)
     ui().togglePanel('inspector')
     ui().setViewMode('3d')
     const saved = JSON.parse(localStorage.getItem(UI_STORAGE_KEY) ?? 'null')
-    expect(saved.state).toEqual({ gridSize: 50, collapsedPanels: { inspector: true, catalog: false } })
+    expect(saved.state).toEqual({ units: 'metric', gridSize: 50, collapsedPanels: { inspector: true, catalog: false } })
   })
 
   it('reloads valid preferences and ignores invalid ones', async () => {
     localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ state: { gridSize: 5, collapsedPanels: { inspector: true, catalog: true } }, version: 1 }))
     await useUiStore.persist.rehydrate()
-    expect(ui()).toMatchObject({ gridSize: 5, collapsedPanels: { inspector: true, catalog: true } })
+    // Saved before the units could be picked.
+    expect(ui()).toMatchObject({ units: 'metric', gridSize: 5, collapsedPanels: { inspector: true, catalog: true } })
 
     useUiStore.setState(initialUi, true)
     localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ state: { gridSize: 7, collapsedPanels: {} }, version: 1 }))
     await useUiStore.persist.rehydrate()
     expect(ui()).toMatchObject({ gridSize: 10, collapsedPanels: { inspector: false, catalog: false } })
+  })
+
+  it.each(GRID_SIZES.imperial)('reloads imperial units with their grid of %d cm', async (gridSize) => {
+    ui().setUnits('imperial')
+    ui().setGridSize(gridSize)
+    const saved = localStorage.getItem(UI_STORAGE_KEY) ?? ''
+    useUiStore.setState(initialUi, true)
+    localStorage.setItem(UI_STORAGE_KEY, saved)
+    await useUiStore.persist.rehydrate()
+    expect(ui()).toMatchObject({ units: 'imperial', gridSize })
+  })
+
+  it('ignores a grid size that does not belong to the saved units', async () => {
+    localStorage.setItem(
+      UI_STORAGE_KEY,
+      JSON.stringify({ state: { units: 'imperial', gridSize: 10, collapsedPanels: { inspector: true, catalog: true } }, version: 1 }),
+    )
+    await useUiStore.persist.rehydrate()
+    expect(ui()).toMatchObject({ units: 'metric', gridSize: 10, collapsedPanels: { inspector: false, catalog: false } })
   })
 })
