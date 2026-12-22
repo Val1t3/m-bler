@@ -3,20 +3,27 @@ import { Button } from '@/components/ui/button'
 import { round1, type Point } from '@/domain/geometry/math'
 import { effectiveBulge, wallHeight, wallLength } from '@/domain/geometry/walls'
 import { WALL_LIMITS, WALL_TYPES, WALL_TYPE_LABELS, type WallDraft } from '@/domain/wall'
-import { parseNumberInput, pluralize } from '@/lib/format'
+import { pluralize } from '@/lib/format'
+import { LENGTH_NOTES, UNIT_LABELS, formatLength, formatMessage, type Units } from '@/lib/units'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectRoom, selectWall, selectWallOverlaps } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
-import { Field } from './Field'
+import { useUnits } from '@/store/use-units'
+import { LengthField } from './LengthField'
 import { ACTION_CLASS, DESTRUCTIVE_ACTION_CLASS, WARNING_CLASS } from './inspector-styles'
 import { InspectorMessage } from './InspectorMessage'
 import { SelectField } from './SelectField'
 
 const TYPE_OPTIONS = WALL_TYPES.map((value) => ({ value, label: WALL_TYPE_LABELS[value] }))
 
+/** Usual heights of a half wall, in round numbers of each unit. */
+const HALF_WALL_NOTES: Record<Units, string> = {
+  metric: 'Usual heights: about 90 cm for a worktop, 105 to 110 cm for a bar counter.',
+  imperial: 'Usual heights: about 36" for a worktop, 42" for a bar counter.',
+}
+
 const NOTES = {
   full: 'A full wall follows the ceiling height of the room.',
-  half: 'Usual heights: about 90 cm for a worktop, 105 to 110 cm for a bar counter.',
   curved:
     'Bulge: distance from the straight line between the ends to the top of the arc. A negative one curves to the other side. You can also pull the middle handle on the plan.',
 } as const
@@ -28,6 +35,8 @@ export function WallInspector({ wallId }: { wallId: string }) {
   const wall = useLayoutStore(selectWall(wallId))
   const roomHeight = useLayoutStore((s) => selectRoom(s).height)
   const overlaps = useLayoutStore(selectWallOverlaps(wallId))
+  const units = useUnits()
+  const unit = UNIT_LABELS[units]
   const [error, setError] = useState<string>()
   if (!wall) return null
 
@@ -46,7 +55,7 @@ export function WallInspector({ wallId }: { wallId: string }) {
     <>
       <h2 className="mb-0.5 text-[25px] leading-tight">{WALL_TYPE_LABELS[wall.type]}</h2>
       <p className="m-0 text-sm text-muted-foreground">
-        {Math.round(wallLength(wall))} cm long · {wallHeight(wall, roomHeight)} cm high
+        {formatLength(wallLength(wall), units, { whole: true })} long · {formatLength(wallHeight(wall, roomHeight), units)} high
       </p>
       <div role="group" aria-label="Wall actions" className="my-3 flex flex-wrap gap-1.5">
         {curved && (
@@ -77,46 +86,46 @@ export function WallInspector({ wallId }: { wallId: string }) {
       <div className="grid gap-2.5">
         <SelectField label="Wall type" value={wall.type} options={TYPE_OPTIONS} onCommit={(type) => edit({ type })} />
         <div className="grid grid-cols-2 gap-2">
-          <Field
-            label={curved ? 'Length, end to end (cm)' : 'Length (cm)'}
-            type="number"
+          <LengthField
+            label={`${curved ? 'Length, end to end' : 'Length'} (${unit})`}
             min={length.min}
             max={length.max}
             value={round1(wallLength(wall))}
-            onCommit={(t) => edit({ length: parseNumberInput(t) })}
+            onCommit={(cm) => edit({ length: cm })}
           />
-          <Field
-            label="Thickness (cm)"
-            type="number"
+          <LengthField
+            label={`Thickness (${unit})`}
             min={thickness.min}
             max={thickness.max}
             value={wall.thickness}
-            onCommit={(t) => edit({ thickness: parseNumberInput(t) })}
+            onCommit={(cm) => edit({ thickness: cm })}
           />
           {wall.type !== 'full' && (
-            <Field
-              label="Height (cm)"
-              type="number"
+            <LengthField
+              label={`Height (${unit})`}
               min={height.min}
               max={height.max}
               value={wall.height}
-              onCommit={(t) => edit({ height: parseNumberInput(t) })}
+              onCommit={(cm) => edit({ height: cm })}
             />
           )}
           {curved && (
-            <Field label="Bulge (cm)" type="number" step={1} value={round1(effectiveBulge(wall))} onCommit={(t) => edit({ bulge: parseNumberInput(t) })} />
+            <LengthField label={`Bulge (${unit})`} step={1} value={round1(effectiveBulge(wall))} onCommit={(cm) => edit({ bulge: cm })} />
           )}
         </div>
-        <p className={noteClass}>{NOTES[wall.type]}</p>
+        <p className={noteClass}>
+          {wall.type === 'half' ? HALF_WALL_NOTES[units] : NOTES[wall.type]}
+          {units === 'imperial' && ` ${LENGTH_NOTES.imperial}`}
+        </p>
       </div>
 
-      <h3 className="mt-5 mb-2 text-base">Ends (cm)</h3>
+      <h3 className="mt-5 mb-2 text-base">Ends ({unit})</h3>
       <div className="grid grid-cols-2 gap-2">
         {endFields.map(({ label, value, move }) => (
-          <Field key={label} label={label} type="number" step={1} value={value} onCommit={(t) => edit(move(parseNumberInput(t)))} />
+          <LengthField key={label} label={label} step={1} value={value} onCommit={(cm) => edit(move(cm))} />
         ))}
       </div>
-      <InspectorMessage message={error} />
+      <InspectorMessage message={formatMessage(error, units)} />
     </>
   )
 }

@@ -32,6 +32,18 @@ describe('useKeyboardShortcuts', () => {
     expect(instance(id)).toMatchObject({ x: 211, y: 200 })
   })
 
+  it('nudges by half an inch with imperial units, without drifting', () => {
+    const { id } = table()
+    useUiStore.getState().setUnits('imperial')
+    useUiStore.getState().select({ kind: 'furniture', id })
+    // 210 cm is shown as 82 3/4 inches; twenty half inches further is 92 3/4.
+    for (let k = 0; k < 20; k++) key('ArrowRight')
+    expect(instance(id)).toMatchObject({ x: 235.6, y: 210 })
+    // One grid square of 3 inches: 89 3/4.
+    key('ArrowLeft', { shiftKey: true })
+    expect(instance(id)?.x).toBe(228)
+  })
+
   it('rotates, duplicates and removes the selection', () => {
     const { id } = table()
     useUiStore.getState().select({ kind: 'furniture', id })

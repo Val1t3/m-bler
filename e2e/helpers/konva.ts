@@ -97,6 +97,15 @@ export async function konvaFill(page: Page, selector: string): Promise<string> {
   }, selector)
 }
 
+/** Content of a Konva text. */
+export async function konvaText(page: Page, selector: string): Promise<string> {
+  return page.evaluate((sel) => {
+    const node = (window as unknown as { Konva?: KonvaGlobal }).Konva?.stages[0]?.findOne(sel)
+    if (!node?.text) throw new Error(`No Konva text matches ${sel}`)
+    return node.text()
+  }, selector)
+}
+
 /** Width of a Konva text as it was laid out, and as the font loaded now draws it. */
 export async function konvaTextWidths(page: Page, selector: string): Promise<{ laidOut: number; drawn: number }> {
   return page.evaluate((sel) => {

@@ -4,8 +4,9 @@ import { WithTooltip } from '@/components/WithTooltip'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectCanRedo, selectCanUndo, selectRoom } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
+import { UnitsSwitch } from './UnitsSwitch'
 
-/** The top of the page: app and room name, "New room", undo / redo and export / import. */
+/** The top of the page: app and room name, "New room", units, undo / redo and export / import. */
 export function AppHeader() {
   const roomName = useLayoutStore((s) => selectRoom(s).name)
   const canUndo = useLayoutStore(selectCanUndo)
@@ -28,7 +29,8 @@ export function AppHeader() {
         </Button>
       </div>
       <span className="flex-1" />
-      <div className="flex items-center gap-1.5 rounded-full bg-card/90 p-1.5 shadow-panel">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-[28px] bg-card/90 p-1.5 shadow-panel">
+        <UnitsSwitch />
         <WithTooltip tooltip="Undo (Ctrl+Z)">
           <Button variant="ghost" size="icon" className="rounded-full" aria-label="Undo" disabled={!canUndo} onClick={undo}>
             <Undo2 aria-hidden="true" />

@@ -3,14 +3,16 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { LengthInput } from '@/components/LengthInput'
 import { CATEGORIES, NEW_FURNITURE_DRAFT, templateDraft } from '@/domain/catalog'
 import { CATEGORY_IDS, FURNITURE_LIMITS, SHAPES, type FurnitureDraft, type FurnitureModel } from '@/domain/furniture-model'
 import { defaultSeatDepth } from '@/domain/geometry/furniture'
 import { safeColor } from '@/lib/color'
-import { parseNumberInput } from '@/lib/format'
+import { LENGTH_NOTES, UNIT_LABELS, formatMessage } from '@/lib/units'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectIssues, selectModel, selectPlacedCopies } from '@/store/selectors'
 import { useUiStore, type DialogRequest } from '@/store/ui-store'
+import { useUnits } from '@/store/use-units'
 import { ConfirmDialog } from './ConfirmDialog'
 import { DIALOG_CLASS, INPUT_CLASS, MESSAGE_CLASS, SELECT_CLASS } from './dialog-styles'
 import { FormField } from './FormField'
@@ -24,15 +26,19 @@ const SHAPE_LABELS: Record<(typeof SHAPES)[number], string> = {
   angle: 'Corner sofa (L-shaped)',
 }
 
-/** The form as typed: every field a string, read into a draft on submit. */
-interface FormValues {
+/** The lengths of the form, in cm; NaN while a field holds no valid length. */
+interface FormLengths {
+  width: number
+  depth: number
+  height: number
+  seatDepth: number
+}
+
+/** The form as typed, read into a draft on submit. */
+interface FormValues extends FormLengths {
   name: string
   category: string
   shape: string
-  width: string
-  depth: string
-  height: string
-  seatDepth: string
   returnSide: string
   color: string
   link: string
@@ -44,10 +50,10 @@ function formValues(draft: FurnitureDraft): FormValues {
     name: draft.name,
     category: draft.category,
     shape: draft.shape ?? 'box',
-    width: String(width),
-    depth: String(depth),
-    height: String(height),
-    seatDepth: String(draft.seatDepth ?? 90),
+    width,
+    depth,
+    height,
+    seatDepth: draft.seatDepth ?? 90,
     returnSide: draft.returnSide ?? 'right',
     color: safeColor(draft.color ?? CATEGORIES[draft.category].color),
     link: draft.link ?? '',
@@ -62,8 +68,8 @@ const toInput = (v: FormValues) => ({
   name: v.name,
   category: v.category,
   shape: v.shape,
-  size: [parseNumberInput(v.width), parseNumberInput(v.depth), parseNumberInput(v.height)],
-  ...(v.shape === 'angle' ? { seatDepth: parseNumberInput(v.seatDepth), returnSide: v.returnSide } : {}),
+  size: [v.width, v.depth, v.height],
+  ...(v.shape === 'angle' ? { seatDepth: v.seatDepth, returnSide: v.returnSide } : {}),
   color: v.color,
   link: v.link,
 })
@@ -71,8 +77,8 @@ const toInput = (v: FormValues) => ({
 /** Picking the corner sofa shape brings the seat depth within the piece, as the inspector does. */
 function withShape(v: FormValues, shape: string): FormValues {
   if (shape !== 'angle' || v.shape === 'angle') return { ...v, shape }
-  const fitting = defaultSeatDepth([parseNumberInput(v.width), parseNumberInput(v.depth)])
-  return { ...v, shape, seatDepth: String(Math.min(parseNumberInput(v.seatDepth) || fitting, fitting)) }
+  const fitting = defaultSeatDepth([v.width, v.depth])
+  return { ...v, shape, seatDepth: Math.min(v.seatDepth || fitting, fitting) }
 }
 
 function initialDraft(request: FurnitureRequest, model: FurnitureModel | undefined): FurnitureDraft {
@@ -88,6 +94,8 @@ function initialDraft(request: FurnitureRequest, model: FurnitureModel | undefin
 export function FurnitureDialog({ request }: { request: FurnitureRequest }) {
   const closeDialog = useUiStore((s) => s.closeDialog)
   const returnFocus = useReturnFocus()
+  const units = useUnits()
+  const unit = UNIT_LABELS[units]
   const editedId = request.type === 'edit-furniture' ? request.modelId : undefined
   const model = useLayoutStore(selectModel(editedId))
   const copies = useLayoutStore(selectPlacedCopies(editedId))
@@ -98,7 +106,9 @@ export function FurnitureDialog({ request }: { request: FurnitureRequest }) {
   const editing = editedId !== undefined
   if (editing && !model) return null
 
-  const set = (key: keyof FormValues) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value }))
+  const set = (key: Exclude<keyof FormValues, keyof FormLengths>) => (e: { target: { value: string } }) =>
+    setValues((v) => ({ ...v, [key]: e.target.value }))
+  const setLength = (key: keyof FormLengths) => (cm: number) => setValues((v) => ({ ...v, [key]: cm }))
   const { min, max } = FURNITURE_LIMITS.size
 
   const submit = (e: FormEvent) => {
@@ -157,14 +167,13 @@ export function FurnitureDialog({ request }: { request: FurnitureRequest }) {
             </div>
             {values.shape === 'angle' && (
               <div className="grid grid-cols-2 gap-2">
-                <FormField label="Seat depth (cm)">
-                  <Input
+                <FormField label={`Seat depth (${unit})`}>
+                  <LengthInput
                     className={INPUT_CLASS}
-                    type="number"
                     min={FURNITURE_LIMITS.seatDepth.min}
                     max={max}
                     value={values.seatDepth}
-                    onChange={set('seatDepth')}
+                    onChange={setLength('seatDepth')}
                   />
                 </FormField>
                 <FormField label="Corner return (seen on the plan)">
@@ -176,18 +185,19 @@ export function FurnitureDialog({ request }: { request: FurnitureRequest }) {
               </div>
             )}
             <div className="grid grid-cols-3 gap-2">
-              <FormField label="Width (cm)">
-                <Input className={INPUT_CLASS} type="number" min={min} max={max} value={values.width} onChange={set('width')} />
+              <FormField label={`Width (${unit})`}>
+                <LengthInput className={INPUT_CLASS} min={min} max={max} value={values.width} onChange={setLength('width')} />
               </FormField>
-              <FormField label="Depth (cm)">
-                <Input className={INPUT_CLASS} type="number" min={min} max={max} value={values.depth} onChange={set('depth')} />
+              <FormField label={`Depth (${unit})`}>
+                <LengthInput className={INPUT_CLASS} min={min} max={max} value={values.depth} onChange={setLength('depth')} />
               </FormField>
-              <FormField label="Height (cm)">
-                <Input className={INPUT_CLASS} type="number" min={min} max={max} value={values.height} onChange={set('height')} />
+              <FormField label={`Height (${unit})`}>
+                <LengthInput className={INPUT_CLASS} min={min} max={max} value={values.height} onChange={setLength('height')} />
               </FormField>
             </div>
             <DialogDescription className="text-[13px]">
               Measure at the widest point. The front is the “depth” side, marked with a line on the plan.
+              {units === 'imperial' && ` ${LENGTH_NOTES.imperial}`}
             </DialogDescription>
             <div className="grid grid-cols-2 gap-2">
               <FormField label="Color">
@@ -204,7 +214,7 @@ export function FurnitureDialog({ request }: { request: FurnitureRequest }) {
               </label>
             )}
             <p role="alert" className={`${MESSAGE_CLASS} text-danger`}>
-              {error}
+              {formatMessage(error, units)}
             </p>
             <DialogFooter className="sm:justify-start">
               {editing && (

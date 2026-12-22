@@ -1,4 +1,4 @@
-/** What a key press asks for. Rotations are in degrees, nudges in steps (1 cm, or a grid square when `large`). */
+/** What a key press asks for. Rotations are in degrees, nudges in steps (1 cm or 1/2 inch, or a grid square when `large`). */
 export type Command =
   | { type: 'undo' }
   | { type: 'redo' }

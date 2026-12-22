@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { roomSize } from '@/domain/room'
 import { currentLayoutOf, type Scene } from '@/domain/scene'
@@ -49,6 +49,65 @@ async function enter(label: string, value: string) {
 const selectFurniture = (id: string) => act(() => useUiStore.getState().select({ kind: 'furniture', id }))
 
 describe('InspectorPanel', () => {
+  describe('in feet and inches', () => {
+    beforeEach(() => act(() => useUiStore.getState().setUnits('imperial')))
+
+    it('shows and edits the room, stored in centimeters', async () => {
+      render(<InspectorPanel />)
+      expect(screen.getByLabelText('Length')).toHaveValue('13\' 1 1/2"')
+      expect(screen.getByText(/Area:/)).toHaveTextContent('Area: 129.2 sq ft · volume: 1,059.4 cu ft')
+      expect(screen.getByText('move by 1/2" (Shift: one grid square)')).toBeInTheDocument()
+      await enter('Length', '12 ft 6 in')
+      expect(roomSize(scene().room)).toEqual({ length: 381, width: 300 })
+      expect(screen.getByLabelText('Length')).toHaveValue('12\' 6"')
+      await enter('Height', '60')
+      expect(scene().room.height).toBe(152.4)
+      await enter('Height', '40')
+      expect(screen.getByRole('alert')).toHaveTextContent('The ceiling height must be between 4\' 11 1/4" and 19\' 8".')
+    })
+
+    it('does not save a length left as it was shown', async () => {
+      render(<InspectorPanel />)
+      const before = scene()
+      await enter('Length', '13\' 1 1/2"')
+      await userEvent.click(screen.getByLabelText('Width'))
+      await userEvent.tab()
+      expect(scene()).toBe(before)
+      expect(layout().history.past).toHaveLength(0)
+    })
+
+    it('shows the dimensions and the distances of a piece of furniture', async () => {
+      render(<InspectorPanel />)
+      selectFurniture('a')
+      expect(screen.getByText('Table · 3\' 3 1/4" × 1\' 7 3/4" × 2\' 5 1/2"')).toBeInTheDocument()
+      expect(screen.getByText(/A number alone is in inches/)).toBeInTheDocument()
+      expect(screen.getByText(/Distance to the walls/)).toHaveTextContent('Distance to the walls: left 0" · right 9\' 10" · top 2\' 5 1/2" · bottom 5\' 9"')
+      await enter('X (ft in)', '3\' 4"')
+      expect(instances()[0].x).toBe(101.6)
+      await enter('Width', '48"')
+      expect(scene().models[0].size).toEqual([121.9, 50, 75])
+    })
+  })
+
+  it('drops a draft put back as it was when the units change', () => {
+    render(<InspectorPanel />)
+    const before = scene()
+    // The browser sends no change event for a text that is back to its first value.
+    fireEvent.input(screen.getByLabelText('Length'), { target: { value: '4000' } })
+    fireEvent.input(screen.getByLabelText('Length'), { target: { value: '400' } })
+    act(() => useUiStore.getState().setUnits('imperial'))
+    expect(screen.getByLabelText('Length')).toHaveValue('13\' 1 1/2"')
+    expect(scene()).toBe(before)
+  })
+
+  it('updates the fields when the units change', () => {
+    render(<InspectorPanel />)
+    act(() => useUiStore.getState().setUnits('imperial'))
+    expect(screen.getByLabelText('Length')).toHaveValue('13\' 1 1/2"')
+    act(() => useUiStore.getState().setUnits('metric'))
+    expect(screen.getByLabelText('Length')).toHaveValue(400)
+  })
+
   it('shows the room when nothing is selected, with its area, volume and the shortcuts', () => {
     render(<InspectorPanel />)
     expect(screen.getByRole('heading', { name: 'Room' })).toBeInTheDocument()

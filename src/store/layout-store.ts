@@ -15,6 +15,7 @@ import { RoomDraftSchema, rectangleOutline, roomSize, type Room } from '@/domain
 import { currentLayoutOf, type Scene } from '@/domain/scene'
 import { WALL_LENGTH_MESSAGE, WALL_LIMITS, WallDraftSchema, type Wall, type WallType } from '@/domain/wall'
 import { createId } from '@/lib/ids'
+import { lengthRangeTag, maxLengthTag, minLengthTag } from '@/lib/length-tags'
 import { emptyHistory, record, redo, undo, type History } from './history'
 
 /** localStorage key of the saved scene. Bump the suffix if the saved format ever changes incompatibly. */
@@ -437,12 +438,12 @@ export const useLayoutStore = create<LayoutState>()(
           if (newLength !== wallLength(wall)) {
             // `length` was checked by the draft; rounding the end can take it a hair out of the limits.
             if (length === undefined && !isWallLength(newLength)) return WALL_LENGTH_MESSAGE
-            if (hasWindows && newLength < MIN_OPENING_WIDTH) return `A wall with windows must be at least ${MIN_OPENING_WIDTH} cm long.`
+            if (hasWindows && newLength < MIN_OPENING_WIDTH) return `A wall with windows must be at least ${minLengthTag(MIN_OPENING_WIDTH)} long.`
           }
 
           const typed = { ...withWallType(sized, type, room.height), ...rest }
           const limit = Math.round(newLength)
-          if (bulge !== undefined && Math.abs(bulge) > Math.max(limit, newLength)) return `The bulge must be between -${limit} and ${limit} cm.`
+          if (bulge !== undefined && Math.abs(bulge) > Math.max(limit, newLength)) return `The bulge must be between ${lengthRangeTag(-limit, limit)}.`
           // Like the windows (see commitWall), a curve flattened by a shorter wall comes back within the same drag.
           const before = gestureStart ? findWall(gestureStart, id) : undefined
           const kept = before?.type === 'curved' ? before.bulge : typed.bulge
@@ -515,7 +516,7 @@ export const useLayoutStore = create<LayoutState>()(
           const length = opening && hostLength(scene.room, opening.host)
           if (!opening || length === undefined) return 'This window no longer exists.'
           const { position, width, height, sill } = draft.data
-          if (width !== undefined && width > length + DISPLAY_ROUNDING) return `The window cannot be wider than its wall (${round1(length)} cm).`
+          if (width !== undefined && width > length + DISPLAY_ROUNDING) return `The window cannot be wider than its wall (${maxLengthTag(round1(length))}).`
           const edited = {
             ...opening,
             position: position === undefined ? opening.position : roundCenter(position),
@@ -525,7 +526,7 @@ export const useLayoutStore = create<LayoutState>()(
           }
           const half = edited.width / 2
           if (position !== undefined && (position < half - DISPLAY_ROUNDING || position > length - half + DISPLAY_ROUNDING)) {
-            return `The center must be between ${round1(half)} and ${round1(length - half)} cm, so that the window stays in its wall.`
+            return `The center must be between ${lengthRangeTag(round1(half), round1(length - half))}, so that the window stays in its wall.`
           }
           changeOpening(id, () => fitOpening(edited, length))
           return undefined

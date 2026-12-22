@@ -35,7 +35,8 @@ Rules the code reviewer checks in **phase 1** (the code as written). Each rule h
 ## Units and geometry
 
 - **C-UN-1 (blocker)**: values stored are centimeters and degrees. A conversion to meters or radians belongs at the edge of the 3D view, never in the store or the domain.
-- **C-UN-2 (major)**: no magic numbers for unit conversions: use the named constants (`CM` in 3D, a `DEG_TO_RAD` helper or equivalent).
+- **C-UN-2 (major)**: no magic numbers for unit conversions: use the named constants (`CM` in 3D, `CM_PER_INCH` in `lib/units.ts`, a `DEG_TO_RAD` helper or equivalent).
+- **C-UN-5 (major)**: a length, area or volume shown to the user goes through `lib/units.ts` with the user's units, and one that is typed through `LengthInput` or `LengthField`. A hard-coded `cm` in the UI is a finding, and so is a user-facing message of the domain or the store that writes a length without a tag of `lib/length-tags.ts` (errors about an imported file excepted) or a view that shows such a message without `formatMessage`.
 - **C-UN-3 (major)**: a piece of furniture's `x/y` is its **center** and rotation turns around that center. Code that treats `x/y` as a top-left corner (a Konva `Rect` without `offsetX/offsetY`, a mesh shifted by half its size) is a bug. In 3D, 2D `y` becomes `z` and the rotation around Y is inverted.
 - **C-UN-4 (major)**: Konva works in world centimeters; only the 2D viewport converts to screen pixels. Gesture code that mixes screen and world coordinates without going through the viewport transform is a finding.
 

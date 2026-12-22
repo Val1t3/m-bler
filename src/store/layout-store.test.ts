@@ -1,6 +1,7 @@
 import { TEMPLATES } from '@/domain/catalog'
 import { SceneSchema, currentLayoutOf, type Scene } from '@/domain/scene'
 import { roomSize } from '@/domain/room'
+import { formatMessage } from '@/lib/units'
 import { HISTORY_LIMIT } from './history'
 import { DUPLICATE_OFFSET, SCENE_STORAGE_KEY, useLayoutStore } from './layout-store'
 
@@ -214,8 +215,9 @@ describe('the catalog', () => {
       'The seat depth goes from 10 cm to the smaller of the two floor dimensions.',
     ],
   ])('rejects %s with a message', (_, input, error) => {
-    expect(store().addModel(input)).toEqual({ ok: false, error })
-    expect(store().updateModel(firstInstance().modelId, input)).toBe(error)
+    const added = store().addModel(input)
+    expect(added.ok ? undefined : formatMessage(added.error, 'metric')).toBe(error)
+    expect(formatMessage(store().updateModel(firstInstance().modelId, input), 'metric')).toBe(error)
     expect(store().history.past).toHaveLength(0)
   })
 
@@ -309,8 +311,8 @@ describe('the room', () => {
     [{ ...room, height: 100 }, 'The ceiling height must be between 150 and 600 cm.'],
     [{ ...room, height: 'high' }, 'The ceiling height must be between 150 and 600 cm.'],
   ])('rejects an invalid room with a message (%o)', (input, error) => {
-    expect(store().createRoom(input)).toBe(error)
-    expect(store().updateRoom(input)).toBe(error)
+    expect(formatMessage(store().createRoom(input), 'metric')).toBe(error)
+    expect(formatMessage(store().updateRoom(input), 'metric')).toBe(error)
     expect(store().history.past).toHaveLength(0)
   })
 

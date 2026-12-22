@@ -3,10 +3,11 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { CATEGORY_IDS, type Category } from '@/domain/furniture-model'
 import type { WallType } from '@/domain/wall'
+import { CM_PER_INCH, UNITS, type Units } from '@/lib/units'
 import { useLayoutStore, type PlacementSource } from './layout-store'
 import { selectionExists } from './selectors'
 
-/** localStorage key of the saved interface preferences (grid size, collapsed panels). */
+/** localStorage key of the saved interface preferences (units, grid size, collapsed panels). */
 export const UI_STORAGE_KEY = 'mobler-ui-v1'
 
 /** Plan tools: select and move, draw a full / half / curved wall, place a window. */
@@ -33,9 +34,15 @@ export function defaultViewMode(pageWidth: number): ViewMode {
   return pageWidth > 1000 && pageWidth < 1300 ? '2d' : 'both'
 }
 
-/** Grid sizes offered on the plan, in cm. */
-export const GRID_SIZES = [1, 2, 5, 10, 20, 25, 50, 100] as const
-export type GridSize = (typeof GRID_SIZES)[number]
+/** Grid sizes offered on the plan, in cm: round numbers of centimeters, or of inches (1/2 to 24). */
+export const GRID_SIZES: Readonly<Record<Units, readonly number[]>> = {
+  metric: [1, 2, 5, 10, 20, 25, 50, 100],
+  imperial: [0.5, 1, 2, 3, 6, 12, 24].map((inches) => inches * CM_PER_INCH),
+}
+
+/** The grid size offered with `units` that is closest to `size`, in cm. */
+const closestGridSize = (size: number, units: Units): number =>
+  GRID_SIZES[units].reduce((best, s) => (Math.abs(s - size) < Math.abs(best - size) ? s : best))
 
 /** Catalog tabs: the user's furniture, or the ready-made templates. */
 export const CATALOG_TABS = ['mine', 'templates'] as const
@@ -80,21 +87,25 @@ export interface Flash {
   id: number
 }
 
-const isGridSize = (size: number): size is GridSize => (GRID_SIZES as readonly number[]).includes(size)
-
 /** The saved preferences, validated on load like any data from localStorage. */
-const UiPrefsSchema = z.object({
-  gridSize: z.literal(GRID_SIZES),
-  collapsedPanels: z.object({ inspector: z.boolean(), catalog: z.boolean() }),
-})
+const UiPrefsSchema = z
+  .object({
+    // Absent from the preferences saved before the units could be picked.
+    units: z.enum(UNITS).default('metric'),
+    gridSize: z.number(),
+    collapsedPanels: z.object({ inspector: z.boolean(), catalog: z.boolean() }),
+  })
+  .refine((prefs) => GRID_SIZES[prefs.units].includes(prefs.gridSize))
 
 interface UiState {
   selection: Selection | null
   tool: Tool
   /** Starts from `defaultViewMode`; not persisted, since it depends on the screen. */
   viewMode: ViewMode
-  /** Grid size of the plan, in cm; also the snapping step. Persisted. */
-  gridSize: GridSize
+  /** Units lengths are shown and typed in; the scene stays in cm. Persisted. */
+  units: Units
+  /** Grid size of the plan, in cm, one of GRID_SIZES for the units; also the snapping step. Persisted. */
+  gridSize: number
   catalogTab: CatalogTab
   catalogQuery: string
   /** Categories shown in the catalog; empty means all. */
@@ -113,7 +124,9 @@ interface UiState {
   setTool: (tool: Tool) => void
   /** Hiding the plan goes back to the select tool. */
   setViewMode: (mode: ViewMode) => void
-  /** Ignores a size that is not one of GRID_SIZES. */
+  /** The grid takes the closest size offered with the new units. */
+  setUnits: (units: Units) => void
+  /** Ignores a size that is not one of GRID_SIZES for the current units. */
   setGridSize: (size: number) => void
   setCatalogTab: (tab: CatalogTab) => void
   setCatalogQuery: (query: string) => void
@@ -140,6 +153,7 @@ export const useUiStore = create<UiState>()(
       selection: null,
       tool: 'select',
       viewMode: defaultViewMode(window.innerWidth),
+      units: 'metric',
       gridSize: 10,
       catalogTab: 'mine',
       catalogQuery: '',
@@ -153,9 +167,8 @@ export const useUiStore = create<UiState>()(
       select: (selection) => set({ selection }),
       setTool: (tool) => set((s) => ({ tool, viewMode: tool !== 'select' && s.viewMode === '3d' ? 'both' : s.viewMode })),
       setViewMode: (viewMode) => set((s) => ({ viewMode, tool: viewMode === '3d' ? 'select' : s.tool })),
-      setGridSize: (size) => {
-        if (isGridSize(size)) set({ gridSize: size })
-      },
+      setUnits: (units) => set((s) => (units === s.units ? s : { units, gridSize: closestGridSize(s.gridSize, units) })),
+      setGridSize: (gridSize) => set((s) => (GRID_SIZES[s.units].includes(gridSize) ? { gridSize } : s)),
       setCatalogTab: (catalogTab) => set({ catalogTab }),
       setCatalogQuery: (catalogQuery) => set({ catalogQuery }),
       toggleCategory: (category) =>
@@ -186,7 +199,7 @@ export const useUiStore = create<UiState>()(
       name: UI_STORAGE_KEY,
       version: 1,
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ gridSize: s.gridSize, collapsedPanels: s.collapsedPanels }),
+      partialize: (s) => ({ units: s.units, gridSize: s.gridSize, collapsedPanels: s.collapsedPanels }),
       merge: (persisted, current) => {
         const prefs = UiPrefsSchema.safeParse(persisted)
         return prefs.success ? { ...current, ...prefs.data } : current

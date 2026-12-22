@@ -1,11 +1,12 @@
 import { useEffect, type ReactNode } from 'react'
 import { floorArea } from '@/domain/geometry/stats'
 import { roomSize } from '@/domain/room'
-import { formatSquareMeters } from '@/lib/format'
+import { formatArea } from '@/lib/units'
 import { cn } from '@/lib/utils'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectConflictCount, selectFreeFloorArea, selectInstances, selectRoom } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
+import { useUnits } from '@/store/use-units'
 
 /** How long a flash message stays in the status bar, in ms. */
 const FLASH_DURATION = 5000
@@ -33,6 +34,7 @@ export function StatusBar() {
   const windows = useLayoutStore((s) => selectRoom(s).openings.length)
   const free = useLayoutStore(selectFreeFloorArea)
   const area = useLayoutStore((s) => floorArea(roomSize(selectRoom(s))))
+  const units = useUnits()
   const flash = useUiStore((s) => s.flash)
 
   // The timer is outside React: clear the message once it has been shown long enough.
@@ -64,7 +66,7 @@ export function StatusBar() {
         </Counter>
       )}
       <Counter>
-        Free floor ≈ <b>{formatSquareMeters(free)}</b> of {formatSquareMeters(area)}
+        Free floor ≈ <b>{formatArea(free, units)}</b> of {formatArea(area, units)}
       </Counter>
     </>
   )

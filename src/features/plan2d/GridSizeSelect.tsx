@@ -1,7 +1,10 @@
+import { formatGridSize } from '@/lib/units'
 import { GRID_SIZES, useUiStore } from '@/store/ui-store'
+import { useUnits } from '@/store/use-units'
 
 /** Grid size picker, in the bottom-left corner of the plan: also the snapping step. */
 export function GridSizeSelect() {
+  const units = useUnits()
   const gridSize = useUiStore((s) => s.gridSize)
   const setGridSize = useUiStore((s) => s.setGridSize)
   return (
@@ -14,9 +17,9 @@ export function GridSizeSelect() {
         value={gridSize}
         onChange={(e) => setGridSize(Number(e.target.value))}
       >
-        {GRID_SIZES.map((size) => (
+        {GRID_SIZES[units].map((size) => (
           <option key={size} value={size}>
-            {size} cm
+            {formatGridSize(size, units)}
           </option>
         ))}
       </select>

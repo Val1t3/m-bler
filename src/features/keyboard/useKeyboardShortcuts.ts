@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { hostSegment, slideDirection } from '@/domain/geometry/openings'
+import { NUDGE_STEPS, nudgeLength } from '@/lib/units'
 import { duplicateAndSelectOpening } from '@/store/duplicate-opening'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectInstance, selectOpening, selectWall } from '@/store/selectors'
@@ -45,15 +46,16 @@ function run(command: Command): void {
       return id ? layout.rotateInstance(id, command.degrees) : undefined
     case 'nudge': {
       const instance = selectInstance(id)(layout)
-      const step = command.large ? ui.gridSize : 1
-      if (instance) layout.moveInstance(instance.id, instance.x + command.dx * step, instance.y + command.dy * step)
+      const step = command.large ? ui.gridSize : NUDGE_STEPS[ui.units]
+      const nudge = (cm: number, direction: number) => nudgeLength(cm, direction * step, ui.units)
+      if (instance) layout.moveInstance(instance.id, nudge(instance.x, command.dx), nudge(instance.y, command.dy))
       const wall = selectWall(wallId)(layout)
-      if (wall) layout.moveWall(wall.id, wall.a[0] + command.dx * step, wall.a[1] + command.dy * step)
+      if (wall) layout.moveWall(wall.id, nudge(wall.a[0], command.dx), nudge(wall.a[1], command.dy))
       const opening = selectOpening(openingId)(layout)
       const segment = opening && hostSegment(layout.scene.room, opening.host)
       // A window slides the way the arrow points on the plan, whichever way its wall runs.
       const direction = segment && slideDirection(segment, command.dx, command.dy)
-      if (direction) layout.moveOpening(opening.id, opening.position + direction * step)
+      if (direction) layout.moveOpening(opening.id, nudge(opening.position, direction))
       return
     }
     default: {

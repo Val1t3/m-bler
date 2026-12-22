@@ -1,6 +1,7 @@
 import { Circle } from 'react-konva'
 import { OPENING_ENDS, openingEnds, type HostSegment } from '@/domain/geometry/openings'
 import type { Opening } from '@/domain/opening'
+import type { Units } from '@/lib/units'
 import { CenteredText } from './CenteredText'
 import { OPENING_LABEL_OFFSET, openingLabel } from './label'
 import { OPENING_HANDLE_NAMES } from './opening-handles'
@@ -14,6 +15,7 @@ interface OpeningOverlayProps {
   segment: HostSegment
   /** Shows the handles that change the width. */
   handles: boolean
+  units: Units
   /** Screen pixels per cm. */
   scale: number
   fontSize: number
@@ -21,12 +23,12 @@ interface OpeningOverlayProps {
 }
 
 /** The dimensions of the selected window or of the one about to be placed, and the handles at its ends. */
-export function OpeningOverlay({ opening, segment, handles, scale, fontSize, colors }: OpeningOverlayProps) {
+export function OpeningOverlay({ opening, segment, handles, units, scale, fontSize, colors }: OpeningOverlayProps) {
   const ends = openingEnds(opening, segment)
   return (
     <>
       <CenteredText
-        {...openingLabel(opening, segment, OPENING_LABEL_OFFSET / scale)}
+        {...openingLabel(opening, segment, OPENING_LABEL_OFFSET / scale, units)}
         fontSize={fontSize * 0.95}
         fill={colors.foreground}
         halo={{ color: colors.floor, width: 4 }}

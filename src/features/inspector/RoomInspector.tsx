@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { floorArea, roomVolume } from '@/domain/geometry/stats'
 import { ROOM_LIMITS, roomSize } from '@/domain/room'
-import { formatCubicMeters, formatSquareMeters, parseNumberInput } from '@/lib/format'
+import { LENGTH_NOTES, formatArea, formatMessage, formatVolume } from '@/lib/units'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectRoom } from '@/store/selectors'
+import { useUnits } from '@/store/use-units'
 import { Field } from './Field'
+import { LengthField } from './LengthField'
 import { InspectorMessage } from './InspectorMessage'
 import { ShortcutList } from './ShortcutList'
 
@@ -13,6 +15,7 @@ const { side, height } = ROOM_LIMITS
 /** The inspector when nothing is selected: the room's name and dimensions, its stats and the shortcuts. */
 export function RoomInspector() {
   const room = useLayoutStore(selectRoom)
+  const units = useUnits()
   const [error, setError] = useState<string>()
   const size = roomSize(room)
   const update = (input: Record<string, unknown>) => setError(useLayoutStore.getState().updateRoom(input))
@@ -24,39 +27,36 @@ export function RoomInspector() {
       <div className="mt-2.5 grid gap-2.5">
         <Field label="Name" value={room.name} maxLength={60} onCommit={(name) => update({ name })} />
         <div className="grid grid-cols-3 gap-2">
-          <Field
+          <LengthField
             label="Length"
-            type="number"
             min={side.min}
             max={side.max}
             value={size.length}
-            onCommit={(text) => update({ length: parseNumberInput(text) })}
+            onCommit={(cm) => update({ length: cm })}
           />
-          <Field
+          <LengthField
             label="Width"
-            type="number"
             min={side.min}
             max={side.max}
             value={size.width}
-            onCommit={(text) => update({ width: parseNumberInput(text) })}
+            onCommit={(cm) => update({ width: cm })}
           />
-          <Field
+          <LengthField
             label="Height"
-            type="number"
             min={height.min}
             max={height.max}
             value={room.height}
-            onCommit={(text) => update({ height: parseNumberInput(text) })}
+            onCommit={(cm) => update({ height: cm })}
           />
         </div>
       </div>
       <p className="mt-1.5 mb-0 text-[13px] text-muted-foreground">
-        Dimensions in cm, rectangular room. Furniture that ends up past the walls after a change stays where it is, flagged in red.
+        {LENGTH_NOTES[units]} Rectangular room. Furniture that ends up past the walls after a change stays where it is, flagged in red.
       </p>
-      <InspectorMessage message={error} />
+      <InspectorMessage message={formatMessage(error, units)} />
       <p className="my-2 rounded-[14px] bg-secondary px-3 py-2 text-sm">
-        Area: <b className="tabular-nums">{formatSquareMeters(floorArea(size))}</b> · volume:{' '}
-        <b className="tabular-nums">{formatCubicMeters(roomVolume(size, room.height))}</b>
+        Area: <b className="tabular-nums">{formatArea(floorArea(size), units)}</b> · volume:{' '}
+        <b className="tabular-nums">{formatVolume(roomVolume(size, room.height), units)}</b>
       </p>
       <h3 className="mt-5 mb-2 text-base">Interior walls and windows</h3>
       <p className="m-0 text-[13px] text-muted-foreground">

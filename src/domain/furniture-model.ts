@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lengthRangeTag, minLengthTag } from '../lib/length-tags'
 
 export const CATEGORY_IDS = ['seating', 'sleeping', 'storage', 'table', 'decor', 'other'] as const
 export const CategorySchema = z.enum(CATEGORY_IDS)
@@ -33,9 +34,9 @@ export const FurnitureModelSchema = z.object({
 
 export type FurnitureModel = z.infer<typeof FurnitureModelSchema>
 
-const SIZE_MESSAGE = `Each dimension must be between ${FURNITURE_LIMITS.size.min} and ${FURNITURE_LIMITS.size.max} cm.`
+const SIZE_MESSAGE = `Each dimension must be between ${lengthRangeTag(FURNITURE_LIMITS.size.min, FURNITURE_LIMITS.size.max)}.`
 
-const SEAT_DEPTH_MESSAGE = `The seat depth goes from ${FURNITURE_LIMITS.seatDepth.min} cm to the smaller of the two floor dimensions.`
+const SEAT_DEPTH_MESSAGE = `The seat depth goes from ${minLengthTag(FURNITURE_LIMITS.seatDepth.min)} to the smaller of the two floor dimensions.`
 
 const draftDimension = z
   .number({ error: SIZE_MESSAGE })
@@ -43,7 +44,8 @@ const draftDimension = z
   .max(FURNITURE_LIMITS.size.max, SIZE_MESSAGE)
 
 /**
- * What the furniture form sends: a model without its id. The messages are shown to the user.
+ * What the furniture form sends: a model without its id. The messages are shown to the user,
+ * their lengths as tags (see lib/length-tags).
  * The color is optional: a model without one takes the color of its category (see createModel).
  */
 export const FurnitureDraftSchema = z

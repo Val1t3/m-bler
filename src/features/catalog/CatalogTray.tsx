@@ -3,10 +3,12 @@ import { useMemo, type PointerEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { WithTooltip } from '@/components/WithTooltip'
+import { formatCompactSize } from '@/lib/units'
 import { cn } from '@/lib/utils'
 import { useLayoutStore } from '@/store/layout-store'
 import { selectInstanceCounts, selectModels } from '@/store/selectors'
 import { useUiStore, type CatalogTab } from '@/store/ui-store'
+import { useUnits } from '@/store/use-units'
 import { catalogEntries, filterEntries, type CatalogEntry } from './catalog-entries'
 import { CategoryFilter } from './CategoryFilter'
 import { FurnitureThumbnail } from './FurnitureThumbnail'
@@ -29,6 +31,7 @@ interface CatalogItemProps {
 
 function CatalogItem({ entry, dragging, onPointerDown, onClick, onEdit }: CatalogItemProps) {
   const { model, count } = entry
+  const units = useUnits()
   const editLabel = 'template' in entry.source ? 'Adjust before adding' : 'Edit'
   return (
     <li className="group relative snap-start">
@@ -44,7 +47,7 @@ function CatalogItem({ entry, dragging, onPointerDown, onClick, onEdit }: Catalo
         >
           <FurnitureThumbnail model={model} />
           <span className="block max-w-full truncate text-[13px] leading-tight font-extrabold">{model.name}</span>
-          <small className="block text-xs whitespace-nowrap text-muted-foreground">{model.size.join(' × ')} cm</small>
+          <small className="block text-xs whitespace-nowrap text-muted-foreground">{formatCompactSize(model.size, units)}</small>
           {count > 0 && (
             <em
               className="absolute top-1.5 left-1.5 rounded-full bg-warm px-[7px] py-px text-xs font-extrabold text-warm-foreground not-italic"

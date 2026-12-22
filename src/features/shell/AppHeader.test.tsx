@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useLayoutStore } from '@/store/layout-store'
 import { useUiStore } from '@/store/ui-store'
@@ -38,6 +38,16 @@ describe('AppHeader', () => {
     expect(undo).toBeDisabled()
     await userEvent.click(redo)
     expect(layout().scene.room.name).toBe('Kitchen')
+  })
+
+  it('switches the units, without an undo step', async () => {
+    render(<AppHeader />)
+    const units = within(screen.getByRole('group', { name: 'Units' }))
+    expect(units.getByRole('button', { name: 'cm' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(units.getByRole('button', { name: 'ft in' }))
+    expect(units.getByRole('button', { name: 'ft in' })).toHaveAttribute('aria-pressed', 'true')
+    expect(useUiStore.getState().units).toBe('imperial')
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
   })
 
   it('opens the new room and the export / import dialogs', async () => {
