@@ -14,7 +14,7 @@ const CLICK_TOLERANCE = 3
 /** Lines are hit within one meter by default: only the body takes clicks. */
 const ignoreRaycast = () => null
 
-/** three.js also hits hidden objects: the windows of a wall that is cut down must let the clicks through. */
+/** three.js also hits hidden objects: the windows and doors of a wall that is cut down must let the clicks through. */
 function raycastIfShown(this: Mesh, raycaster: Raycaster, hits: Intersection[]): void {
   let shown = this.visible
   this.traverseAncestors((ancestor) => {

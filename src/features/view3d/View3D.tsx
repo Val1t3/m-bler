@@ -5,6 +5,7 @@ import { useLayoutStore } from '@/store/layout-store'
 import { selectBuildableOpenings, selectHostSegments, selectInstances, selectIssues, selectModels, selectRoom } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
 import { CameraRig } from './CameraRig'
+import { Door3D } from './Door3D'
 import { Furniture3D } from './Furniture3D'
 import { CAMERA_FOV } from './geometry'
 import { InteriorWall3D } from './InteriorWall3D'
@@ -14,7 +15,7 @@ import { useSceneColors } from './useSceneColors'
 import { isWebglAvailable } from './webgl'
 import { Window3D } from './Window3D'
 
-/** A click beside the furniture, the interior walls and the windows clears the selection, unless it comes from a pan (Shift, right button). */
+/** A click beside the furniture, the interior walls, the windows and the doors clears the selection, unless it comes from a pan (Shift, right button). */
 function onPointerMissed(e: MouseEvent) {
   if (e.type === 'click' && !e.shiftKey) useUiStore.getState().select(null)
 }
@@ -27,7 +28,7 @@ export function View3D() {
   const issues = useLayoutStore(selectIssues)
   const selectedId = useUiStore((s) => (s.selection?.kind === 'furniture' ? s.selection.id : undefined))
   const selectedWallId = useUiStore((s) => (s.selection?.kind === 'wall' ? s.selection.id : undefined))
-  const windows = useLayoutStore(selectBuildableOpenings)
+  const openings = useLayoutStore(selectBuildableOpenings)
   const segments = useLayoutStore(selectHostSegments)
   const selectedOpeningId = useUiStore((s) => (s.selection?.kind === 'opening' ? s.selection.id : undefined))
   const fitRequest = useUiStore((s) => s.fitRequest)
@@ -37,12 +38,13 @@ export function View3D() {
   const { length, width } = roomSize(room)
   const modelsById = useMemo(() => new Map(models.map((m) => [m.id, m])), [models])
 
-  const renderPanes = (host: string) => {
+  const renderOpenings = (host: string) => {
     const segment = segments.get(host)
     if (!segment) return null
-    return windows
-      .get(host)
-      ?.map((opening) => <Window3D key={opening.id} opening={opening} segment={segment} selected={opening.id === selectedOpeningId} colors={colors} />)
+    return openings.get(host)?.map((opening) => {
+      const Solid = opening.type === 'door' ? Door3D : Window3D
+      return <Solid key={opening.id} opening={opening} segment={segment} selected={opening.id === selectedOpeningId} colors={colors} />
+    })
   }
 
   if (!available) return <p className="p-4">The 3D view needs WebGL, which is not available in this browser.</p>
@@ -63,11 +65,11 @@ export function View3D() {
       >
         <CameraRig length={length} width={width} height={room.height} fitRequest={fitRequest} />
         <Lights room={{ length, width, height: room.height }} colors={colors} />
-        <Room3D room={room} windows={windows} renderPanes={renderPanes} colors={colors} />
+        <Room3D room={room} openings={openings} renderOpenings={renderOpenings} colors={colors} />
         {room.walls.map((wall) => (
           <Fragment key={wall.id}>
-            <InteriorWall3D wall={wall} roomHeight={room.height} windows={windows.get(wall.id)} selected={wall.id === selectedWallId} colors={colors} />
-            {renderPanes(wall.id)}
+            <InteriorWall3D wall={wall} roomHeight={room.height} openings={openings.get(wall.id)} selected={wall.id === selectedWallId} colors={colors} />
+            {renderOpenings(wall.id)}
           </Fragment>
         ))}
         {instances.map((instance) => {

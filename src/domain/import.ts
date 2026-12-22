@@ -6,7 +6,7 @@ import { CategorySchema, ShapeSchema, type Category } from './furniture-model'
 import { distance, normalizeDegrees } from './geometry/math'
 import { fitOpening, hostLength } from './geometry/openings'
 import { fitWallInRoom } from './geometry/walls'
-import { MIN_OPENING_WIDTH, OPENING_LIMITS, ROOM_SIDES } from './opening'
+import { HingeSchema, MIN_OPENING_WIDTH, OPENING_DEFAULTS, OPENING_LIMITS, ROOM_SIDES, SwingSchema } from './opening'
 import { ROOM_LIMITS, rectangleOutline, roomSize } from './room'
 import { HALF_WALL_HEIGHT, WALL_LIMITS, WallTypeSchema, type WallType } from './wall'
 import { SceneSchema, type Scene } from './scene'
@@ -19,10 +19,10 @@ export type ImportResult = { ok: true; scene: Scene } | { ok: false; error: stri
  * numbers, fix colors and drop what cannot be repaired. Values are English only:
  * an unknown category becomes `other` and an unknown wall type `full`. The outline
  * becomes a rectangle from 0,0 with sides clamped to ROOM_LIMITS, an interior wall is
- * brought back inside it (shorter if it has to be), and a window is
+ * brought back inside it (shorter if it has to be), and a window or a door is
  * narrowed and moved to fit in its host wall. References
  * are repaired too: a repeated id gets a fresh one, and what points to nothing (an
- * instance of an unknown model, a window on an unknown wall) is dropped. The result
+ * instance of an unknown model, a window or a door on an unknown wall) is dropped. The result
  * is then validated by SceneSchema, so the store only ever holds a valid scene.
  */
 
@@ -95,14 +95,22 @@ function normalizeWall(raw: Raw) {
 
 function normalizeOpening(raw: Raw) {
   if (typeof raw.host !== 'string') return null
-  return {
+  const type = raw.type === 'door' ? 'door' : 'window'
+  const size = OPENING_DEFAULTS[type]
+  const opening = {
     id: cleanId(raw.id, 'o'),
-    type: 'window',
     host: raw.host.replace(/[^\w-]/g, ''),
     position: num(raw.position ?? raw.pos, 50),
-    width: clampNum(raw.width ?? raw.w, 100, OPENING_LIMITS.width.min, OPENING_LIMITS.width.max),
-    height: clampNum(raw.height ?? raw.h, 120, OPENING_LIMITS.height.min, OPENING_LIMITS.height.max),
-    sill: clampNum(raw.sill, 90, OPENING_LIMITS.sill.min, OPENING_LIMITS.sill.max),
+    width: clampNum(raw.width ?? raw.w, size.width, OPENING_LIMITS.width.min, OPENING_LIMITS.width.max),
+    height: clampNum(raw.height ?? raw.h, size.height, OPENING_LIMITS.height.min, OPENING_LIMITS.height.max),
+  }
+  if (type === 'window') return { ...opening, type, sill: clampNum(raw.sill, size.sill, OPENING_LIMITS.sill.min, OPENING_LIMITS.sill.max) }
+  return {
+    ...opening,
+    type,
+    sill: size.sill,
+    hinge: HingeSchema.safeParse(raw.hinge).data ?? 'start',
+    swing: SwingSchema.safeParse(raw.swing).data ?? 'right',
   }
 }
 
@@ -184,7 +192,7 @@ export function parseScene(input: unknown): ImportResult {
     'o',
   ).flatMap((o) => {
     const length = hostLength({ outline, walls }, o.host)
-    // An unknown host, or a wall too short for the narrowest window: drop it.
+    // An unknown host, or a wall too short for the narrowest opening: drop it.
     return length === undefined || length < MIN_OPENING_WIDTH ? [] : [fitOpening(o, length)]
   })
   const requestedLayout = typeof input.currentLayout === 'string' ? cleanId(input.currentLayout, 'l') : ''

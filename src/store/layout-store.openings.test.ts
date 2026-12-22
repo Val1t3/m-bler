@@ -3,7 +3,7 @@ import { rectangleOutline } from '@/domain/room'
 import { SceneSchema } from '@/domain/scene'
 import { formatMessage } from '@/lib/units'
 import { useLayoutStore } from './layout-store'
-import { selectBuildableOpenings, selectHostSegments, selectOpeningProblems } from './selectors'
+import { selectBuildableOpenings, selectDoorBlockers, selectDoorways, selectHostSegments, selectIssues, selectOpeningProblems } from './selectors'
 
 const initial = useLayoutStore.getState()
 const store = () => useLayoutStore.getState()
@@ -109,7 +109,7 @@ describe('updateOpening', () => {
   })
 
   it('reports a window that no longer exists', () => {
-    expect(store().updateOpening('missing', { width: 50 })).toBe('This window no longer exists.')
+    expect(store().updateOpening('missing', { width: 50 })).toBe('This opening no longer exists.')
   })
 })
 
@@ -160,5 +160,54 @@ describe('window selectors', () => {
     store().updateRoom({ width: 350 })
     expect(read('e0')[1]).toBe(topWall)
     expect(read('e1')[1]).toMatchObject({ length: 350 })
+  })
+})
+
+describe('doors', () => {
+  const addDoor = (host = 'e0', position = 100) => store().addOpening(host, position, { type: 'door' }) ?? ''
+
+  it('are placed, moved and copied like windows', () => {
+    const id = addDoor()
+    expect(openings()).toEqual([{ id, type: 'door', host: 'e0', position: 100, width: 83, height: 204, sill: 0, hinge: 'start', swing: 'right' }])
+    store().moveOpening(id, 120)
+    store().updateOpening(id, { hinge: 'end' })
+    store().duplicateOpening(id)
+    expect(openings()[1]).toMatchObject({ type: 'door', position: 223, hinge: 'end' })
+    expect(steps()).toBe(4)
+  })
+
+  it('change their hinges and their side, as one undo step each, but never leave the floor', () => {
+    const id = addDoor()
+    expect(store().updateOpening(id, { hinge: 'end' })).toBeUndefined()
+    expect(store().updateOpening(id, { swing: 'left' })).toBeUndefined()
+    expect(openings()[0]).toMatchObject({ hinge: 'end', swing: 'left' })
+    expect(steps()).toBe(3)
+    store().updateOpening(id, { hinge: 'end' })
+    store().updateOpening(id, { sill: 50 })
+    expect(openings()[0].sill).toBe(0)
+    expect(steps()).toBe(3)
+    expect(store().updateOpening(id, { hinge: 'middle' })).toBeDefined()
+    expect(formatMessage(store().updateOpening(id, { width: 500 }), 'metric')).toBe('The door cannot be wider than its wall (400 cm).')
+  })
+
+  it('leave a window without hinges', () => {
+    const id = add()
+    store().updateOpening(id, { hinge: 'end' })
+    expect(openings()[0]).not.toHaveProperty('hinge')
+    expect(steps()).toBe(1)
+  })
+
+  it('warn about the furniture in their way, unless they open out of the room', () => {
+    // Clears the demo furniture, then puts a chair in front of the door.
+    store().createRoom({ name: 'Test', length: 400, width: 300, height: 250 }, { clearFurniture: true })
+    const id = addDoor()
+    const chair = store().placeFurniture({ template: 5 }, { x: 90, y: 40 }) ?? ''
+    expect(selectIssues(store()).get(chair)).toEqual({ out: false, hit: false, wall: false, door: true })
+    expect(selectDoorBlockers(id)(store())).toBe(1)
+    expect(selectDoorBlockers(add(300))(store())).toBe(0)
+    expect(selectDoorways(store())).toBe(selectDoorways(store()))
+    store().updateOpening(id, { swing: 'left' })
+    expect(selectIssues(store()).size).toBe(0)
+    expect(selectDoorBlockers(id)(store())).toBe(0)
   })
 })

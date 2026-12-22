@@ -4,7 +4,7 @@ Lay out your apartment the way you would in The Sims' build mode.
 
 mobler rebuilds your home from your measurements and photos. You then move your furniture around to try out new layouts, on a top-down 2D plan or in a 3D view.
 
-> **Project status:** one rectangular room at a time. Create it from its measurements, draw interior walls, place windows, drag furniture from the catalog, and see the result on the plan and in 3D. Lengths are shown in centimeters or in feet and inches. The scene is saved in the browser, and can be exported and imported as JSON. Generating a room from photos is not there yet.
+> **Project status:** one rectangular room at a time. Create it from its measurements, draw interior walls, place windows and doors, drag furniture from the catalog, and see the result on the plan and in 3D. Lengths are shown in centimeters or in feet and inches. The scene is saved in the browser, and can be exported and imported as JSON. Generating a room from photos is not there yet.
 
 ## Requirements
 

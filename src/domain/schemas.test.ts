@@ -68,7 +68,7 @@ describe('WallSchema and OpeningSchema', () => {
   })
 
   it('applies the window defaults', () => {
-    expect(OpeningSchema.parse({ id: 'o', host: 'e0', position: 100 })).toEqual({
+    expect(OpeningSchema.parse({ id: 'o', type: 'window', host: 'e0', position: 100 })).toEqual({
       id: 'o',
       type: 'window',
       host: 'e0',
@@ -77,6 +77,17 @@ describe('WallSchema and OpeningSchema', () => {
       height: 120,
       sill: 90,
     })
+  })
+
+  it('applies the door defaults', () => {
+    expect(OpeningSchema.parse({ id: 'd', type: 'door', host: 'e0', position: 100 })).toEqual({
+      id: 'd', type: 'door', host: 'e0', position: 100, width: 83, height: 204, sill: 0, hinge: 'start', swing: 'right',
+    })
+  })
+
+  it('rejects a door above the floor, and an unknown opening', () => {
+    expect(OpeningSchema.safeParse({ id: 'd', type: 'door', host: 'e0', position: 100, sill: 10 }).success).toBe(false)
+    expect(OpeningSchema.safeParse({ id: 'd', type: 'hatch', host: 'e0', position: 100 }).success).toBe(false)
   })
 
   it('recognizes the sides of the room', () => {

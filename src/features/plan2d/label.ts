@@ -32,13 +32,18 @@ function textRotation(dx: number, dy: number): number {
   return rotation <= -90 ? rotation + 180 : rotation
 }
 
-/** Distance from the wall to the dimensions of a window, in screen pixels. */
+/** Distance from the wall to the dimensions of a window or door, in screen pixels. */
 export const OPENING_LABEL_OFFSET = 14
 
-/** The dimensions of a window, written along its wall `offset` cm from it, on its right: inside the room, for an outer wall. */
+/**
+ * The dimensions of a window or a door, written along its wall `offset` cm from it, on its right:
+ * inside the room, for an outer wall. A door that opens there has them past the floor it sweeps.
+ */
 export function openingLabel(opening: Opening, segment: HostSegment, offset: number, units: Units): PlanLabel {
-  const [x, y] = hostPoint(segment, opening.position, segment.faces[1] + offset)
-  const text = `${formatLength(opening.width, units, { whole: true })} · sill ${formatLengthValue(opening.sill, units, { whole: true })}`
+  const swept = opening.type === 'door' && opening.swing === 'right' ? opening.width : 0
+  const [x, y] = hostPoint(segment, opening.position, segment.faces[1] + swept + offset)
+  const width = formatLength(opening.width, units, { whole: true })
+  const text = opening.type === 'door' ? width : `${width} · sill ${formatLengthValue(opening.sill, units, { whole: true })}`
   return { text, x, y, rotation: textRotation(...segment.direction) }
 }
 

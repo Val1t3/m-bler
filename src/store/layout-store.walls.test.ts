@@ -113,8 +113,8 @@ describe('updateWall', () => {
   })
 
   it('only lets a full wall hold windows', () => {
-    expect(store().updateWall('w', { type: 'half' })).toMatch(/Remove the windows of this wall first/)
-    expect(formatMessage(store().updateWall('w', { length: 15 }), 'metric')).toBe('A wall with windows must be at least 20 cm long.')
+    expect(store().updateWall('w', { type: 'half' })).toMatch(/Remove the windows and doors of this wall first/)
+    expect(formatMessage(store().updateWall('w', { length: 15 }), 'metric')).toBe('A wall with windows or doors must be at least 20 cm long.')
   })
 
   it('keeps the windows inside a wall that gets shorter', () => {

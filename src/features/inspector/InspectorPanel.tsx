@@ -11,7 +11,7 @@ import { WallInspector } from './WallInspector'
 const BODY_ID = 'inspector-body'
 
 /**
- * The properties panel: the selected piece of furniture, interior wall or window, or the room
+ * The properties panel: the selected piece of furniture, interior wall, window or door, or the room
  * when nothing is selected. It folds into a narrow strip (persisted in ui-store).
  */
 export function InspectorPanel() {

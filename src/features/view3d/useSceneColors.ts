@@ -5,6 +5,7 @@ const TOKENS = {
   wall: '--view3d-wall',
   partition: '--view3d-partition',
   glass: '--view3d-glass',
+  door: '--view3d-door',
   edge: '--view3d-edge',
   selected: '--view3d-selected',
   conflict: '--destructive',

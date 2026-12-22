@@ -3,13 +3,14 @@ import { Layer, Stage } from 'react-konva'
 import { isFreeSpot } from '@/domain/geometry/collision'
 import { furnitureBox } from '@/domain/geometry/furniture'
 import { boundingBox } from '@/domain/geometry/math'
-import { hostSegment, openingOutline, openingProblem } from '@/domain/geometry/openings'
+import { doorSwing, hostSegment, openingOutline, openingProblem } from '@/domain/geometry/openings'
 import { wallBox } from '@/domain/geometry/walls'
+import type { OpeningDraft } from '@/domain/opening'
 import { roomSize } from '@/domain/room'
 import { duplicateAndSelectOpening } from '@/store/duplicate-opening'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectHostSegments, selectInstances, selectIssues, selectModels, selectOpeningProblems, selectPlacementPreview, selectRoom, selectWallObstacles } from '@/store/selectors'
-import { useUiStore } from '@/store/ui-store'
+import { selectDoorways, selectHostSegments, selectInstances, selectIssues, selectModels, selectOpeningProblems, selectPlacementPreview, selectRoom, selectWallObstacles } from '@/store/selectors'
+import { OPENING_TOOL_TYPES, useUiStore } from '@/store/ui-store'
 import { useUnits } from '@/store/use-units'
 import { ClearanceLines } from './ClearanceLines'
 import { DropGhost } from './DropGhost'
@@ -35,6 +36,11 @@ const FONT_PX = 12
 /** With a wall tool, a press on the end of a wall starts the next one there: only the bend handle stays. */
 const DRAWING_HANDLES: readonly WallHandle[] = ['bulge']
 
+/** A quick action that edits a window or a door. */
+const editOpening = (id: string, input: OpeningDraft) => () => {
+  useLayoutStore.getState().updateOpening(id, input)
+}
+
 /**
  * The room seen from above, drawn with Konva in world centimeters: the stage carries the
  * viewport transform (pan and zoom), so every shape below it uses scene coordinates.
@@ -47,6 +53,7 @@ export function Plan2D() {
   const segments = useLayoutStore(selectHostSegments)
   const openingProblems = useLayoutStore(selectOpeningProblems)
   const obstacles = useLayoutStore(selectWallObstacles)
+  const doorways = useLayoutStore(selectDoorways)
   const selection = useUiStore((s) => s.selection)
   const tool = useUiStore((s) => s.tool)
   const units = useUnits()
@@ -71,8 +78,12 @@ export function Plan2D() {
   const selectedWallBox = selectedWall && wallBox(selectedWall)
   const selectedOpening = selection?.kind === 'opening' ? room.openings.find((o) => o.id === selection.id) : undefined
   const selectedSegment = selectedOpening && segments.get(selectedOpening.host)
-  const selectedOpeningBox = selectedOpening && selectedSegment && boundingBox(openingOutline(selectedOpening, selectedSegment))
-  // The toolbar hangs under the dimensions of a window of the top wall, instead of covering them.
+  const selectedDoor = selectedOpening?.type === 'door' ? selectedOpening : undefined
+  const selectedOpeningBox =
+    selectedOpening &&
+    selectedSegment &&
+    boundingBox([...openingOutline(selectedOpening, selectedSegment), ...(selectedDoor ? doorSwing(selectedDoor, selectedSegment).sweep : [])])
+  // The toolbar hangs under the dimensions of an opening of the top wall, instead of covering them.
   const selectedOpeningBottom =
     selectedOpeningBox && Math.max(selectedOpeningBox.y2, openingLabel(selectedOpening, selectedSegment, OPENING_LABEL_OFFSET / scale, units).y)
   const ghostSegment = ghostOpening && hostSegment(room, ghostOpening.host)
@@ -81,9 +92,9 @@ export function Plan2D() {
   const ghost = useMemo(
     () =>
       dragged && dropTarget
-        ? { model: dragged, ...dropTarget, valid: isFreeSpot({ ...dropTarget, rotation: 0 }, dragged, { instances, models, room: { length, width }, obstacles }) }
+        ? { model: dragged, ...dropTarget, valid: isFreeSpot({ ...dropTarget, rotation: 0 }, dragged, { instances, models, room: { length, width }, obstacles, doorways }) }
         : undefined,
-    [dragged, dropTarget, instances, models, length, width, obstacles],
+    [dragged, dropTarget, instances, models, length, width, obstacles, doorways],
   )
   // The selected piece is drawn last, on top of the others.
   const ordered = selected ? [...instances.filter((i) => i !== selected), selected] : instances
@@ -146,11 +157,11 @@ export function Plan2D() {
               <WallOverlay wall={selectedWall} handles={tool === 'select' ? WALL_HANDLES : DRAWING_HANDLES} units={units} scale={scale} fontSize={fontSize} colors={colors} />
             )}
             {selectedOpening && selectedSegment && (
-              // The wall tools draw over the windows.
+              // The wall tools draw over the openings.
               <OpeningOverlay
                 opening={selectedOpening}
                 segment={selectedSegment}
-                handles={tool === 'select' || tool === 'window'}
+                handles={tool === 'select' || OPENING_TOOL_TYPES[tool] !== undefined}
                 units={units}
                 scale={scale}
                 fontSize={fontSize}
@@ -205,8 +216,11 @@ export function Plan2D() {
       )}
       {selectedOpening && selectedOpeningBox && selectedOpeningBottom !== undefined && toolbarShown && (
         <OpeningToolbar
+          type={selectedOpening.type}
           anchor={viewport.toScreen({ x: (selectedOpeningBox.x1 + selectedOpeningBox.x2) / 2, y: selectedOpeningBottom })}
           bounds={viewport.size}
+          onFlip={selectedDoor && editOpening(selectedDoor.id, { hinge: selectedDoor.hinge === 'start' ? 'end' : 'start' })}
+          onReverse={selectedDoor && editOpening(selectedDoor.id, { swing: selectedDoor.swing === 'right' ? 'left' : 'right' })}
           onDuplicate={() => duplicateAndSelectOpening(selectedOpening.id)}
           onDelete={() => useLayoutStore.getState().deleteOpening(selectedOpening.id)}
         />

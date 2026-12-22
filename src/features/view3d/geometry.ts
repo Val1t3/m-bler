@@ -77,17 +77,17 @@ export function furnitureGeometry(model: Pick<FurnitureModel, 'size' | 'shape' |
   return geometry
 }
 
-/** What the 3D view needs to know of a window. */
+/** What the 3D view needs to know of a window or a door. */
 type Hole = Pick<Opening, 'position' | 'width' | 'height' | 'sill'>
 
 /**
- * Wall left all around the hole of a window, inside its dimensions, in cm: a French window or
- * one that touches the ceiling, the end of the wall or another window keeps the wall in one piece.
+ * Wall left all around the hole of a window or a door, inside its dimensions, in cm: a door, a French window or
+ * one that touches the ceiling, the end of the wall or another opening keeps the wall in one piece.
  */
-const WINDOW_FRAME = 0.5
+const OPENING_FRAME = 0.5
 
-/** Thickness of the glass of a window, in cm. */
-const GLASS_THICKNESS = 2
+/** Thickness of the glass of a window and of the leaf of a door, in cm. */
+const PANEL_THICKNESS = { window: 2, door: 4 } as const
 
 /**
  * Places a geometry built in wall coordinates in the room, all in meters: x along the segment
@@ -100,10 +100,10 @@ function placeAlong<T extends BufferGeometry>(geometry: T, a: Point, b: Point): 
   return geometry.applyMatrix4(basis.setPosition(...toScene(...a)))
 }
 
-/** The four corners of the hole of a window, in its wall's coordinates: meters along the wall and up. */
+/** The four corners of the hole of a window or a door, in its wall's coordinates: meters along the wall and up. */
 function holeBounds({ position, width, height, sill }: Hole): { x1: number; y1: number; x2: number; y2: number } {
-  const half = width / 2 - WINDOW_FRAME
-  return { x1: (position - half) * CM, y1: (sill + WINDOW_FRAME) * CM, x2: (position + half) * CM, y2: (sill + height - WINDOW_FRAME) * CM }
+  const half = width / 2 - OPENING_FRAME
+  return { x1: (position - half) * CM, y1: (sill + OPENING_FRAME) * CM, x2: (position + half) * CM, y2: (sill + height - OPENING_FRAME) * CM }
 }
 
 interface Slab {
@@ -116,13 +116,13 @@ interface Slab {
   overhang?: number
 }
 
-/** A straight wall standing on the floor, with the holes of its windows. */
-function slabGeometry({ a, b, faces: [from, to], height, overhang = 0 }: Slab, windows: readonly Hole[]): BufferGeometry {
+/** A straight wall standing on the floor, with the holes of its windows and doors. */
+function slabGeometry({ a, b, faces: [from, to], height, overhang = 0 }: Slab, openings: readonly Hole[]): BufferGeometry {
   const trace = (path: Path, x1: number, y1: number, x2: number, y2: number) =>
     path.moveTo(x1, y1).lineTo(x2, y1).lineTo(x2, y2).lineTo(x1, y2).closePath()
   const face = new Shape()
   trace(face, -overhang * CM, 0, (distance(a, b) + overhang) * CM, height * CM)
-  for (const { x1, y1, x2, y2 } of windows.map(holeBounds)) {
+  for (const { x1, y1, x2, y2 } of openings.map(holeBounds)) {
     const hole = new Path()
     trace(hole, x1, y1, x2, y2)
     face.holes.push(hole)
@@ -132,10 +132,10 @@ function slabGeometry({ a, b, faces: [from, to], height, overhang = 0 }: Slab, w
   return placeAlong(geometry, a, b)
 }
 
-/** The glass of a window, filling its hole in the middle of the thickness of its wall, in room coordinates. */
-export function paneGeometry(opening: Hole, { a, b, faces }: Pick<HostSegment, 'a' | 'b' | 'faces'>): BufferGeometry {
+/** The glass of a window or the closed leaf of a door, filling its hole in the middle of the thickness of its wall, in room coordinates. */
+export function panelGeometry(opening: Hole & Pick<Opening, 'type'>, { a, b, faces }: Pick<HostSegment, 'a' | 'b' | 'faces'>): BufferGeometry {
   const { x1, y1, x2, y2 } = holeBounds(opening)
-  const geometry = new BoxGeometry(x2 - x1, y2 - y1, GLASS_THICKNESS * CM)
+  const geometry = new BoxGeometry(x2 - x1, y2 - y1, PANEL_THICKNESS[opening.type] * CM)
   geometry.translate((x1 + x2) / 2, (y1 + y2) / 2, ((faces[0] + faces[1]) / 2) * CM)
   return placeAlong(geometry, a, b)
 }
@@ -161,23 +161,23 @@ export function outerWalls(outline: readonly Point[]): OuterWall[] {
 
 /**
  * An outer wall, in meters and in room coordinates, `height` cm high. It stands outside the
- * room, pierced by its windows; the top and bottom walls also fill the corners, so that no two walls overlap.
+ * room, pierced by its windows and doors; the top and bottom walls also fill the corners, so that no two walls overlap.
  */
-export function outerWallGeometry({ id, a, b }: Omit<OuterWall, 'normal'>, height: number, windows: readonly Hole[] = []): BufferGeometry {
+export function outerWallGeometry({ id, a, b }: Omit<OuterWall, 'normal'>, height: number, openings: readonly Hole[] = []): BufferGeometry {
   const t = OUTER_WALL_THICKNESS
   const overhang = id === 'e0' || id === 'e2' ? t : 0
-  return slabGeometry({ a, b, faces: [-t, 0], height, overhang }, windows)
+  return slabGeometry({ a, b, faces: [-t, 0], height, overhang }, openings)
 }
 
 /**
  * An interior wall, in meters and in room coordinates, standing on the floor: its two long
  * sides (faceted along an arc), its top and its two ends. The bottom is never seen.
- * `windows` pierce it: only full walls, which are straight, hold some.
+ * `openings` pierce it: only full walls, which are straight, hold some.
  */
-export function interiorWallGeometry(wall: Wall, roomHeight: number, windows: readonly Hole[] = []): BufferGeometry {
-  if (windows.length > 0) {
+export function interiorWallGeometry(wall: Wall, roomHeight: number, openings: readonly Hole[] = []): BufferGeometry {
+  if (openings.length > 0) {
     const half = wall.thickness / 2
-    return slabGeometry({ a: wall.a, b: wall.b, faces: [-half, half], height: wallHeight(wall, roomHeight) }, windows)
+    return slabGeometry({ a: wall.a, b: wall.b, faces: [-half, half], height: wallHeight(wall, roomHeight) }, openings)
   }
   const { right, left } = wallSides(wall)
   const height = wallHeight(wall, roomHeight)

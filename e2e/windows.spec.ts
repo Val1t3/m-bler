@@ -113,7 +113,7 @@ test('draws overlapping windows in red, and duplicates and deletes from the tool
   expect(copy).toMatchObject({ host: 'e0', position: 220 })
   await callLayout(page, 'moveOpening', copy.id, 150)
   await expect.poll(() => konvaBodyFill(page, `#opening:${id}`)).not.toBe(color)
-  await expect(page.getByText('This window overlaps another window of the same wall.')).toBeVisible()
+  await expect(page.getByText('This window overlaps another window or door of the same wall.')).toBeVisible()
   await toolbar.getByRole('button', { name: 'Delete' }).click()
   await expect.poll(() => konvaBodyFill(page, `#opening:${id}`)).toBe(color)
   expect(await windows(page)).toHaveLength(1)

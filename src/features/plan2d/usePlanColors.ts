@@ -6,6 +6,8 @@ const TOKENS = {
   floor: '--floor',
   window: '--window',
   windowOutline: '--window-outline',
+  door: '--door',
+  doorOutline: '--door-outline',
   grid: '--grid',
   gridMajor: '--grid-major',
   primary: '--primary',
