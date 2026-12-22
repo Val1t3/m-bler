@@ -19,3 +19,8 @@ export function formatCubicMeters(cubicCentimeters: number): string {
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`
 }
+
+/** Reads a number typed in a form field; an empty field is NaN, so validation reports it like any non-number. */
+export function parseNumberInput(text: string): number {
+  return text.trim() === '' ? Number.NaN : Number(text)
+}

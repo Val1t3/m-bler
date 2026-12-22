@@ -1,11 +1,10 @@
 import { render, screen, within } from '@testing-library/react'
-import { AppHeader } from './AppHeader'
 import { AppShell } from './AppShell'
 
 function renderShell(inspectorCollapsed?: boolean) {
   return render(
     <AppShell
-      header={<AppHeader roomName="Living room" />}
+      header={<h1>mobler · Living room</h1>}
       stage={<p>stage content</p>}
       inspector={<p>inspector content</p>}
       status={<span>status content</span>}
@@ -32,18 +31,5 @@ describe('AppShell', () => {
       <AppShell header={null} stage={null} inspector={null} status={null} catalog={null} inspectorCollapsed />,
     )
     expect(container.firstChild).toHaveAttribute('data-inspector', 'collapsed')
-  })
-})
-
-describe('AppHeader', () => {
-  it('shows only the app name when there is no room', () => {
-    render(<AppHeader />)
-    expect(screen.getByRole('heading', { name: 'mobler' })).toBeInTheDocument()
-  })
-
-  it('renders the action slots', () => {
-    render(<AppHeader primaryActions={<button>New room</button>} secondaryActions={<button>Undo</button>} />)
-    expect(screen.getByRole('button', { name: 'New room' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
   })
 })

@@ -1,30 +1,44 @@
-import { Sofa } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ArrowDownUp, Redo2, Sofa, Undo2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useLayoutStore } from '@/store/layout-store'
+import { selectCanRedo, selectCanUndo, selectRoom } from '@/store/selectors'
+import { useUiStore } from '@/store/ui-store'
 
-interface AppHeaderProps {
-  roomName?: string
-  /** Buttons shown next to the title (New room). */
-  primaryActions?: ReactNode
-  /** Buttons shown on the right (undo, redo, export). */
-  secondaryActions?: ReactNode
-}
+/** The top of the page: app and room name, "New room", undo / redo and export / import. */
+export function AppHeader() {
+  const roomName = useLayoutStore((s) => selectRoom(s).name)
+  const canUndo = useLayoutStore(selectCanUndo)
+  const canRedo = useLayoutStore(selectCanRedo)
+  const undo = useLayoutStore((s) => s.undo)
+  const redo = useLayoutStore((s) => s.redo)
+  const openDialog = useUiStore((s) => s.openDialog)
 
-export function AppHeader({ roomName, primaryActions, secondaryActions }: AppHeaderProps) {
   return (
     <>
-      <div className="flex items-center gap-1.5 rounded-full bg-card/90 p-1.5 shadow-panel">
+      <div className="flex min-w-0 items-center gap-1.5 rounded-full bg-card/90 p-1.5 shadow-panel">
         <span className="grid size-[38px] flex-none place-items-center rounded-full bg-warm text-white">
           <Sofa className="size-5" aria-hidden="true" />
         </span>
-        <h1 className="mr-2 ml-1 text-[21px] leading-none whitespace-nowrap">
-          mobler{roomName ? <span className="font-medium text-muted-foreground">{` · ${roomName}`}</span> : null}
+        <h1 className="mr-2 ml-1 truncate text-[21px] leading-none whitespace-nowrap">
+          mobler<span className="font-medium text-muted-foreground">{` · ${roomName}`}</span>
         </h1>
-        {primaryActions}
+        <Button className="rounded-full" onClick={() => openDialog({ type: 'room' })}>
+          New room
+        </Button>
       </div>
       <span className="flex-1" />
-      {secondaryActions ? (
-        <div className="flex items-center gap-1.5 rounded-full bg-card/90 p-1.5 shadow-panel">{secondaryActions}</div>
-      ) : null}
+      <div className="flex items-center gap-1.5 rounded-full bg-card/90 p-1.5 shadow-panel">
+        <Button variant="ghost" size="icon" className="rounded-full" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}>
+          <Undo2 aria-hidden="true" />
+        </Button>
+        <Button variant="ghost" size="icon" className="rounded-full" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}>
+          <Redo2 aria-hidden="true" />
+        </Button>
+        <Button variant="ghost" className="rounded-full" title="Export or import the scene as JSON" onClick={() => openDialog({ type: 'export' })}>
+          <ArrowDownUp aria-hidden="true" />
+          Export / import
+        </Button>
+      </div>
     </>
   )
 }

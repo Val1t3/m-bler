@@ -111,18 +111,22 @@ src/
   store/
     layout-store.ts   the scene (single source of truth) + actions, undo/redo history, persistence
     history.ts        pure undo/redo stacks (50 steps), used by the layout store
-    ui-store.ts       selection, active tool, view mode, grid size, catalog filters, catalog drag, panels, fit requests
+    ui-store.ts       selection, active tool, view mode, grid size, catalog filters, catalog drag, panels, fit requests,
+                      the open dialog, the status bar's flash message
     selectors.ts      derived data: current layout, conflicts, counters (memoized)
   features/
-    shell/            AppShell (page grid), AppHeader, StatusBar, view and tool switches
+    shell/            AppShell (page grid), AppHeader (room name, New room, undo/redo, export), StatusBar (counters,
+                      flash message), view and tool switches
     catalog/          CatalogTray (tabs, search, category filter, ×N badges, fold), FurnitureThumbnail,
                       catalog-entries.ts (pure list and filter), useCatalogDrag (drag a thumbnail onto the plan)
     plan2d/           Konva plan: viewport.ts (pure world ↔ screen math, fit, zoom, pan) + useViewport,
                       RoomLayer and GridPattern, FurnitureShape (rotation handle), DropGhost, ClearanceLines,
                       usePlanInteractions (select, move, rotate, pan), MiniToolbar, GridSizeSelect
     view3d/           R3F scene, lazy-loaded; pure three.js geometry builders in geometry.ts
-    inspector/        properties panel for the room, a piece of furniture, a wall, a window (planned)
-    dialogs/          new room, furniture form, export/import, confirm  (planned)
+    inspector/        InspectorPanel (foldable): RoomInspector, FurnitureInspector; Field / SelectField commit on the
+                      native change event (Enter, blur), one undo step per edit; wall and window inspectors (planned)
+    dialogs/          AppDialogs renders the dialog requested in ui-store: RoomDialog, FurnitureDialog (new, from a
+                      template, edit, delete), ExportImportDialog, ConfirmDialog
     keyboard/         keymap.ts (pure: key press → command) + useKeyboardShortcuts (runs it on the stores)
   lib/                cn, ids, number formatting, color validation
   components/ui/      shadcn components (do not edit by hand, not linted)
@@ -144,6 +148,8 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - Persistence: zustand `persist` saves only the scene (key `mobler-scene-v1`) and, in `ui-store`, the grid size and the collapsed panels (key `mobler-ui-v1`). On load the scene goes through `parseScene`, and the demo scene stays if it cannot be repaired.
 - UI state that is not part of the scene (selection, tool, view mode `2d | both | 3d`, grid size, catalog filters, collapsed panels) goes into `ui-store`. The 2D viewport (pan/zoom) and the 3D camera are view state and stay local to their feature; "Recenter" reaches them through the `fitRequest` counter of `ui-store`.
 - Features never import each other: what two features share goes through a store. A drag from the catalog onto the plan is `catalogDrag` in `ui-store` (not persisted): the tray starts it past a 5 px threshold and ends it on release, placing the piece at the drop target; the plan sets that target (snapped, null off the plan) while the pointer is over it and draws the ghost. Escape cancels it through the keymap.
+- Dialogs are opened from several features (the furniture form from the catalog, the plan's mini toolbar and the header), so the request is `dialog` in `ui-store` (`openDialog` / `closeDialog`, not persisted) and `features/dialogs/AppDialogs` renders it. Short warnings after an action go through `showFlash`; the status bar shows them for 5 s.
+- The inspector shows the store's values and keeps what the user types as a local draft until it is committed; the store action validates it and returns the message shown under the fields. A refused value puts the stored one back.
 - The plan's Konva stage carries the viewport transform (scale and offset), so every shape is drawn in world centimeters; only `plan2d/viewport.ts` converts to screen pixels. Gestures go through `usePlanInteractions`, with one undo step per drag (`beginGesture` on the first move). Keyboard shortcuts go through the pure keymap in `features/keyboard/keymap.ts`, never through `keydown` listeners in components.
 - `src/features/view3d/` is loaded with `React.lazy` in `App.tsx` to keep three.js out of the initial bundle. Keep this split.
 - Theme: the peach / cream / teal palette is defined once in `src/index.css` as `light-dark()` tokens, mapped onto the shadcn variables plus app tokens (`--warm`, `--warn`, `--wall`, `--floor`, `--plan`, `--grid`; `--furniture-*` and `--conflict-outline` stay the same in both schemes, since they sit over the color the user picked). Konva cannot read CSS variables: read them with `getComputedStyle` in a hook. Fonts: Nunito (text) and Fredoka (headings, `font-display`), from `@fontsource`.

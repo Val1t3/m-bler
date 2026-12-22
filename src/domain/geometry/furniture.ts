@@ -19,6 +19,17 @@ export function seatDepthOf(model: Pick<FurnitureModel, 'size' | 'seatDepth'>): 
 }
 
 /**
+ * Seat depth given to a piece that becomes a corner sofa: 90 cm, or half its smaller floor
+ * dimension if that is less, so that the L stays valid; 90 cm while the size is unknown.
+ */
+export function defaultSeatDepth(size: readonly number[]): number {
+  const [w = Number.NaN, d = Number.NaN] = size
+  const smaller = Math.min(w, d)
+  // A size still being typed (NaN) keeps the standard 90 cm.
+  return Number.isFinite(smaller) ? Math.max(10, Math.min(90, Math.round(smaller / 2))) : 90
+}
+
+/**
  * The corner sofa as two rectangles in local coordinates (centered, before rotation):
  * the back along the rear (local -y), and the return on the right or left side.
  */

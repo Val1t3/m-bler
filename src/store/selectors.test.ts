@@ -12,6 +12,7 @@ import {
   selectIssues,
   selectModel,
   selectModels,
+  selectPlacedCopies,
   selectPlacementPreview,
   selectRoom,
   selectionExists,
@@ -88,6 +89,13 @@ describe('selectors', () => {
     const counts = selectInstanceCounts(state)
     expect(counts.get('box')).toBe(3)
     expect(selectInstanceCounts(state)).toBe(counts)
+  })
+
+  it('counts the placed copies of a model in every layout', () => {
+    const withOther = { scene: { ...scene, layouts: [{ ...scene.layouts[0], instances: [{ id: 'z', modelId: 'box', x: 0, y: 0, rotation: 0 }] }, scene.layouts[1]] } }
+    expect(selectPlacedCopies('box')(withOther)).toBe(4)
+    expect(selectPlacedCopies('missing')(state)).toBe(0)
+    expect(selectPlacedCopies(undefined)(state)).toBe(0)
   })
 
   it('computes the free floor area', () => {

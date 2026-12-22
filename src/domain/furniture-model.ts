@@ -52,7 +52,7 @@ export const FurnitureDraftSchema = z
     category: CategorySchema,
     shape: ShapeSchema.default('box'),
     size: z.tuple([draftDimension, draftDimension, draftDimension]),
-    seatDepth: z.number().min(FURNITURE_LIMITS.seatDepth.min, SEAT_DEPTH_MESSAGE).default(90),
+    seatDepth: z.number({ error: SEAT_DEPTH_MESSAGE }).min(FURNITURE_LIMITS.seatDepth.min, SEAT_DEPTH_MESSAGE).default(90),
     returnSide: z.enum(['right', 'left']).default('right'),
     color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Pick a valid color.').optional(),
     link: z.string().trim().default(''),

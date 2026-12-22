@@ -36,6 +36,33 @@ describe('initial state', () => {
   })
 })
 
+describe('positioning an instance from the inspector', () => {
+  beforeEach(() => useLayoutStore.setState({ scene: emptyScene() }))
+
+  it('sets the center and the rotation, in one undo step each, rounded and normalized', () => {
+    const id = store().placeFurniture({ modelId: 'box' }) ?? ''
+    useLayoutStore.setState({ history: { past: [], future: [] } })
+    expect(store().positionInstance(id, { x: 12.34 })).toBeUndefined()
+    expect(store().positionInstance(id, { y: 40, rotation: -90 })).toBeUndefined()
+    expect(instance(id)).toMatchObject({ x: 12.3, y: 40, rotation: 270 })
+    expect(store().history.past).toHaveLength(2)
+  })
+
+  it('saves no undo step when nothing changes', () => {
+    const id = store().placeFurniture({ modelId: 'box' }) ?? ''
+    useLayoutStore.setState({ history: { past: [], future: [] } })
+    expect(store().positionInstance(id, { x: 200, rotation: 360 })).toBeUndefined()
+    expect(store().history.past).toHaveLength(0)
+  })
+
+  it('rejects a value that is not a number, and a missing instance', () => {
+    const id = store().placeFurniture({ modelId: 'box' }) ?? ''
+    expect(store().positionInstance(id, { x: Number.NaN })).toBe('Enter a number.')
+    expect(store().positionInstance('missing', { x: 1 })).toBe('This furniture is no longer in the room.')
+    expect(instance(id)).toMatchObject({ x: 200 })
+  })
+})
+
 describe('placing furniture', () => {
   beforeEach(() => useLayoutStore.setState({ scene: emptyScene() }))
 
@@ -200,6 +227,26 @@ describe('the catalog', () => {
     expect(scene().models.find((m) => m.id === modelId)).toMatchObject({ id: modelId, size: [150, 60, 70], color })
     expect(instance(id)?.modelId).toBe(modelId)
     expect(instance(copy)?.modelId).toBe(modelId)
+  })
+
+  it('fits the seat depth of a piece that becomes a corner sofa', () => {
+    useLayoutStore.setState({ scene: emptyScene() })
+    expect(store().updateModel('box', { shape: 'angle' })).toBeUndefined()
+    expect(scene().models[0]).toMatchObject({ shape: 'angle', seatDepth: 25 })
+    expect(store().updateModel('box', { shape: 'box' })).toBeUndefined()
+    expect(store().updateModel('box', { shape: 'angle', seatDepth: 40 })).toBeUndefined()
+    expect(scene().models[0]).toMatchObject({ shape: 'angle', seatDepth: 40 })
+    expect(store().updateModel('box', { shape: 'box' })).toBeUndefined()
+    // Fitted to the new size when the same edit changes it.
+    expect(store().updateModel('box', { shape: 'angle', size: [300, 200, 80] })).toBeUndefined()
+    expect(scene().models[0]).toMatchObject({ shape: 'angle', seatDepth: 40 })
+    expect(store().updateModel('box', { shape: 'box', seatDepth: 90 })).toBeUndefined()
+    expect(store().updateModel('box', { shape: 'angle', size: [40, 30, 80] })).toBeUndefined()
+    expect(scene().models[0]).toMatchObject({ seatDepth: 15 })
+  })
+
+  it('rejects an edit that is not an object', () => {
+    expect(store().updateModel(firstInstance().modelId, 'sofa')).toBe('Invalid furniture.')
   })
 
   it('keeps the fields that an edit leaves out', () => {

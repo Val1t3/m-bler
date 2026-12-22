@@ -16,7 +16,8 @@ beforeEach(() => {
 })
 
 const list = () => screen.getByRole('list', { name: 'Furniture' })
-const itemNames = () => within(list()).queryAllByRole('button').map((b) => b.querySelector('span')?.textContent)
+// The thumbnails' names; the edit buttons next to them have none.
+const itemNames = () => within(list()).queryAllByRole('button').flatMap((b) => b.querySelector('span')?.textContent ?? [])
 const instances = () => selectInstances(useLayoutStore.getState())
 
 describe('CatalogTray', () => {
@@ -67,6 +68,22 @@ describe('CatalogTray', () => {
     useLayoutStore.setState({ scene: { ...useLayoutStore.getState().scene, models: [], layouts: [{ id: 'current', name: 'Current', instances: [] }] } })
     render(<CatalogTray />)
     expect(list()).toHaveTextContent('No furniture yet: start from a template.')
+  })
+
+  it('opens the form for a new piece of furniture', async () => {
+    render(<CatalogTray />)
+    await userEvent.click(screen.getByRole('button', { name: 'New furniture' }))
+    expect(useUiStore.getState().dialog).toEqual({ type: 'new-furniture' })
+  })
+
+  it('edits a model of the catalog, or adjusts a template before adding it', async () => {
+    render(<CatalogTray />)
+    await userEvent.click(within(list()).getAllByRole('button', { name: 'Edit' })[0])
+    expect(useUiStore.getState().dialog).toEqual({ type: 'edit-furniture', modelId: useLayoutStore.getState().scene.models[0].id })
+    await userEvent.click(screen.getByRole('button', { name: 'Templates' }))
+    await userEvent.click(within(list()).getAllByRole('button', { name: 'Adjust before adding' })[2])
+    expect(useUiStore.getState().dialog).toEqual({ type: 'new-furniture', template: 2 })
+    expect(instances()).toHaveLength(5)
   })
 
   it('folds the tray away', async () => {

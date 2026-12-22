@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Pencil, Plus } from 'lucide-react'
 import { useMemo, type PointerEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,12 +23,14 @@ interface CatalogItemProps {
   dragging: boolean
   onPointerDown: (e: PointerEvent<HTMLElement>) => void
   onClick: () => void
+  onEdit: () => void
 }
 
-function CatalogItem({ entry, dragging, onPointerDown, onClick }: CatalogItemProps) {
+function CatalogItem({ entry, dragging, onPointerDown, onClick, onEdit }: CatalogItemProps) {
   const { model, count } = entry
+  const editLabel = 'template' in entry.source ? 'Adjust before adding' : 'Edit'
   return (
-    <li className="snap-start">
+    <li className="group relative snap-start">
       <button
         type="button"
         title="Drag onto the plan, or click to place in the middle of the room"
@@ -52,6 +54,16 @@ function CatalogItem({ entry, dragging, onPointerDown, onClick }: CatalogItemPro
           </em>
         )}
       </button>
+      <Button
+        variant="secondary"
+        size="icon"
+        title={editLabel}
+        aria-label={editLabel}
+        className="absolute top-1 right-1 size-[30px] rounded-full bg-card opacity-0 shadow-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+        onClick={onEdit}
+      >
+        <Pencil aria-hidden="true" className="size-[15px]" />
+      </Button>
     </li>
   )
 }
@@ -86,6 +98,10 @@ export function CatalogTray() {
     if (id) select({ kind: 'furniture', id })
   }
 
+  const openDialog = useUiStore((s) => s.openDialog)
+  const edit = ({ source }: CatalogEntry) =>
+    openDialog('template' in source ? { type: 'new-furniture', template: source.template } : { type: 'edit-furniture', modelId: source.modelId })
+
   const toggleLabel = collapsed ? 'Show the catalog' : 'Hide the catalog'
 
   return (
@@ -118,6 +134,10 @@ export function CatalogTray() {
               aria-label="Search furniture"
               className="w-[min(240px,100%)] rounded-full bg-card"
             />
+            <Button className="rounded-full" onClick={() => openDialog({ type: 'new-furniture' })}>
+              <Plus aria-hidden="true" />
+              New furniture
+            </Button>
             <p className="m-0 text-[13px] text-muted-foreground max-[1000px]:hidden">
               Drag a thumbnail onto the plan to place the furniture.
             </p>
@@ -150,6 +170,7 @@ export function CatalogTray() {
               dragging={drag.draggingKey === entry.key}
               onPointerDown={(e) => drag.onPointerDown(entry, e)}
               onClick={() => placeInMiddle(entry)}
+              onEdit={() => edit(entry)}
             />
           ))}
           {entries.length === 0 && (

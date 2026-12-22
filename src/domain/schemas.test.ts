@@ -1,5 +1,5 @@
 import { FurnitureDraftSchema, FurnitureModelSchema } from './furniture-model'
-import { InstanceSchema } from './instance'
+import { InstanceSchema, PlacementDraftSchema } from './instance'
 import { OpeningSchema, isRoomSide, type Opening } from './opening'
 import { ROOM_LIMITS, RoomDraftSchema, RoomSchema, rectangleOutline, roomSize } from './room'
 import { SceneSchema, currentLayoutOf, type Scene } from './scene'
@@ -38,6 +38,19 @@ describe('InstanceSchema', () => {
   it('defaults the rotation to 0 and keeps it below 360', () => {
     expect(InstanceSchema.parse({ id: 'i', modelId: 'm', x: 1, y: 2 }).rotation).toBe(0)
     expect(InstanceSchema.safeParse({ id: 'i', modelId: 'm', x: 1, y: 2, rotation: 360 }).success).toBe(false)
+  })
+})
+
+describe('PlacementDraftSchema', () => {
+  it('accepts any subset of the position and the rotation', () => {
+    expect(PlacementDraftSchema.parse({ x: 12.5 })).toEqual({ x: 12.5 })
+    expect(PlacementDraftSchema.parse({ y: -3, rotation: 400 })).toEqual({ y: -3, rotation: 400 })
+  })
+
+  it.each([NaN, Infinity, '12'])('rejects %s with a message for the user', (x) => {
+    const result = PlacementDraftSchema.safeParse({ x })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toBe('Enter a number.')
   })
 })
 

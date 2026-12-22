@@ -110,6 +110,7 @@ export function Plan2D() {
             const copy = useLayoutStore.getState().duplicateInstance(selected.id)
             if (copy) useUiStore.getState().select({ kind: 'furniture', id: copy })
           }}
+          onEdit={() => useUiStore.getState().openDialog({ type: 'edit-furniture', modelId: selected.modelId })}
           onRemove={() => useLayoutStore.getState().removeInstance(selected.id)}
         />
       )}

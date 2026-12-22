@@ -74,6 +74,12 @@ const countsOf = memoizeLast((instances: readonly Instance[]) => {
 /** Number of instances of each model in the current layout (the ×N badge of the catalog). */
 export const selectInstanceCounts = (s: SceneState): ReadonlyMap<string, number> => countsOf(selectInstances(s))
 
+/** Number of placed copies of a model, in every layout (what deleting the model would remove). */
+export const selectPlacedCopies =
+  (modelId: string | undefined) =>
+  (s: SceneState): number =>
+    modelId === undefined ? 0 : s.scene.layouts.reduce((n, l) => n + l.instances.filter((i) => i.modelId === modelId).length, 0)
+
 /** Floor area not covered by the furniture of the current layout, in cm². */
 export const selectFreeFloorArea = (s: SceneState): number =>
   freeFloorArea(roomSize(s.scene.room), selectInstances(s), s.scene.models)
