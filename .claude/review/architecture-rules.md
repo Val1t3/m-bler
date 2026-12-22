@@ -43,6 +43,8 @@ Phase 2 looks at the change as a whole: where the code lives, which way data flo
 - **A-UI-2 (major)**: UI primitives come from shadcn (`src/components/ui/`) and styling from Tailwind classes and the theme in `src/index.css` (`light-dark()` tokens mapped onto shadcn variables and app tokens like `--wall`, `--floor`, `--plan`). No new CSS framework, no `tailwind.config`, no second palette.
 - **A-UI-3 (minor)**: keyboard shortcuts go through the pure keymap in `features/keyboard/`, not through `keydown` listeners scattered in components.
 
+- **A-UI-4 (major)**: controls stay usable with the keyboard and readable: a button is explained with `WithTooltip` rather than `title`, a toggle carries `aria-pressed` or `aria-expanded`, no component hides the global focus outline, text keeps a contrast of 4.5:1 in both color schemes (red text uses `--danger`, not `--destructive`), and a dialog gives the focus back (`useReturnFocus`).
+
 ## Testability
 
 - **A-TE-1 (major)**: the dev-only test hooks (`window.__MBLER__`, `src/test-hooks.ts`) stay out of production builds and expose stores, never internals of a component. A new store is registered there so e2e tests can reach it.

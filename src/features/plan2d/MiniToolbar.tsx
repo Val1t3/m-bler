@@ -15,19 +15,19 @@ interface MiniToolbarProps extends ToolbarPlacement {
 export function MiniToolbar({ anchor, bounds, onRotate, onDuplicate, onEdit, onRemove }: MiniToolbarProps) {
   return (
     <ToolbarFrame anchor={anchor} bounds={bounds} label="Furniture actions">
-      <ToolbarButton title="Rotate by -15° (key ,)" aria-label="Rotate left by 15°" onClick={() => onRotate(-TOOLBAR_ROTATION)}>
+      <ToolbarButton tooltip="Rotate by -15° (key ,)" aria-label="Rotate left by 15°" onClick={() => onRotate(-TOOLBAR_ROTATION)}>
         ↺ 15°
       </ToolbarButton>
-      <ToolbarButton title="Rotate by +15° (key ;)" aria-label="Rotate right by 15°" onClick={() => onRotate(TOOLBAR_ROTATION)}>
+      <ToolbarButton tooltip="Rotate by +15° (key ;)" aria-label="Rotate right by 15°" onClick={() => onRotate(TOOLBAR_ROTATION)}>
         ↻ 15°
       </ToolbarButton>
-      <ToolbarButton title="Duplicate (Ctrl+D)" onClick={onDuplicate}>
+      <ToolbarButton tooltip="Duplicate (Ctrl+D)" onClick={onDuplicate}>
         Duplicate
       </ToolbarButton>
-      <ToolbarButton title="Edit this furniture in the catalog" onClick={onEdit}>
+      <ToolbarButton tooltip="Edit this furniture in the catalog" onClick={onEdit}>
         Edit
       </ToolbarButton>
-      <ToolbarButton destructive title="Remove from the room (Delete)" onClick={onRemove}>
+      <ToolbarButton destructive tooltip="Remove from the room (Delete)" onClick={onRemove}>
         Remove
       </ToolbarButton>
     </ToolbarFrame>

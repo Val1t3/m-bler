@@ -9,6 +9,7 @@ import { useLayoutStore } from '@/store/layout-store'
 import { useUiStore } from '@/store/ui-store'
 import { DIALOG_CLASS, INPUT_CLASS, MESSAGE_CLASS } from './dialog-styles'
 import { FormField } from './FormField'
+import { useReturnFocus } from './useReturnFocus'
 
 type Message = { tone: 'error' | 'info'; text: string }
 
@@ -18,6 +19,7 @@ type Message = { tone: 'error' | 'info'; text: string }
  */
 export function ExportImportDialog() {
   const closeDialog = useUiStore((s) => s.closeDialog)
+  const returnFocus = useReturnFocus()
   // The scene when the dialog opened: the text is the user's to edit from then on.
   const [text, setText] = useState(() => serializeScene(useLayoutStore.getState().scene))
   const [message, setMessage] = useState<Message>()
@@ -48,7 +50,7 @@ export function ExportImportDialog() {
 
   return (
     <Dialog open onOpenChange={(open) => !open && closeDialog()}>
-      <DialogContent className={cn(DIALOG_CLASS, 'sm:max-w-[640px]')} showCloseButton={false}>
+      <DialogContent className={cn(DIALOG_CLASS, 'sm:max-w-[640px]')} showCloseButton={false} {...returnFocus}>
         <DialogTitle className="text-2xl">Export / import JSON</DialogTitle>
         <DialogDescription className="text-[13px]">
           The text below describes the room, the catalog and the layout. Copy it to keep it, or paste a JSON and import it.
@@ -60,7 +62,7 @@ export function ExportImportDialog() {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <p role="alert" className={cn(MESSAGE_CLASS, message?.tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
+        <p role="alert" className={cn(MESSAGE_CLASS, message?.tone === 'error' ? 'text-danger' : 'text-muted-foreground')}>
           {message?.text}
         </p>
         <FormField label="Or load a .json file">

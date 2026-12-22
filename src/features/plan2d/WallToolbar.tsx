@@ -13,14 +13,14 @@ export function WallToolbar({ anchor, bounds, onFlip, onDuplicate, onDelete }: W
   return (
     <ToolbarFrame anchor={anchor} bounds={bounds} label="Wall actions">
       {onFlip && (
-        <ToolbarButton title="Curve to the other side" onClick={onFlip}>
+        <ToolbarButton tooltip="Curve to the other side" onClick={onFlip}>
           Flip curve
         </ToolbarButton>
       )}
-      <ToolbarButton title="Duplicate (Ctrl+D)" onClick={onDuplicate}>
+      <ToolbarButton tooltip="Duplicate (Ctrl+D)" onClick={onDuplicate}>
         Duplicate
       </ToolbarButton>
-      <ToolbarButton destructive title="Delete the wall (Delete)" onClick={onDelete}>
+      <ToolbarButton destructive tooltip="Delete the wall (Delete)" onClick={onDelete}>
         Delete
       </ToolbarButton>
     </ToolbarFrame>

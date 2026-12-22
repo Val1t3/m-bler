@@ -62,8 +62,10 @@ describe('viewport', () => {
 
   it('keeps the toolbar under its anchor and inside the canvas', () => {
     const size = { width: 600, height: 400 }
-    expect(toolbarPosition({ x: 300, y: 200 }, size, 200)).toEqual({ left: 300, top: 212 })
-    expect(toolbarPosition({ x: 20, y: -50 }, size, 200)).toEqual({ left: 104, top: 4 })
-    expect(toolbarPosition({ x: 590, y: 390 }, size, 200)).toEqual({ left: 496, top: 356 })
+    expect(toolbarPosition({ x: 300, y: 200 }, size, { width: 200, height: 44 })).toEqual({ left: 300, top: 212 })
+    expect(toolbarPosition({ x: 20, y: -50 }, size, { width: 200, height: 44 })).toEqual({ left: 104, top: 4 })
+    expect(toolbarPosition({ x: 590, y: 390 }, size, { width: 200, height: 44 })).toEqual({ left: 496, top: 356 })
+    // On two rows, on a narrow plan.
+    expect(toolbarPosition({ x: 590, y: 390 }, size, { width: 200, height: 82 })).toEqual({ left: 496, top: 318 })
   })
 })

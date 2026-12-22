@@ -14,6 +14,7 @@ import { useUiStore, type DialogRequest } from '@/store/ui-store'
 import { ConfirmDialog } from './ConfirmDialog'
 import { DIALOG_CLASS, INPUT_CLASS, MESSAGE_CLASS, SELECT_CLASS } from './dialog-styles'
 import { FormField } from './FormField'
+import { useReturnFocus } from './useReturnFocus'
 
 type FurnitureRequest = Extract<DialogRequest, { type: 'new-furniture' | 'edit-furniture' }>
 
@@ -86,6 +87,7 @@ function initialDraft(request: FurnitureRequest, model: FurnitureModel | undefin
  */
 export function FurnitureDialog({ request }: { request: FurnitureRequest }) {
   const closeDialog = useUiStore((s) => s.closeDialog)
+  const returnFocus = useReturnFocus()
   const editedId = request.type === 'edit-furniture' ? request.modelId : undefined
   const model = useLayoutStore(selectModel(editedId))
   const copies = useLayoutStore(selectPlacedCopies(editedId))
@@ -127,7 +129,7 @@ export function FurnitureDialog({ request }: { request: FurnitureRequest }) {
   return (
     <>
       <Dialog open={!confirming} onOpenChange={(open) => !open && closeDialog()}>
-        <DialogContent className={DIALOG_CLASS} showCloseButton={false}>
+        <DialogContent className={DIALOG_CLASS} showCloseButton={false} {...returnFocus}>
           <DialogTitle className="text-2xl">{model ? `Edit “${model.name}”` : 'New furniture'}</DialogTitle>
           <form className="grid gap-2.5" onSubmit={submit} noValidate>
             <FormField label="Name">
@@ -201,12 +203,12 @@ export function FurnitureDialog({ request }: { request: FurnitureRequest }) {
                 Place it in the middle of the room
               </label>
             )}
-            <p role="alert" className={`${MESSAGE_CLASS} text-destructive`}>
+            <p role="alert" className={`${MESSAGE_CLASS} text-danger`}>
               {error}
             </p>
             <DialogFooter className="sm:justify-start">
               {editing && (
-                <Button type="button" variant="ghost" className="rounded-full text-destructive hover:text-destructive" onClick={() => setConfirming(true)}>
+                <Button type="button" variant="ghost" className="rounded-full text-danger hover:text-danger" onClick={() => setConfirming(true)}>
                   Delete from the catalog
                 </Button>
               )}

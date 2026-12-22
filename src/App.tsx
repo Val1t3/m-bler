@@ -1,6 +1,7 @@
 import { Scan } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
+import { WithTooltip } from '@/components/WithTooltip'
 import { CatalogTray } from '@/features/catalog/CatalogTray'
 import { AppDialogs } from '@/features/dialogs/AppDialogs'
 import { InspectorPanel } from '@/features/inspector/InspectorPanel'
@@ -36,10 +37,12 @@ function App() {
           <>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <ViewModeSwitch />
-              <Button variant="outline" title="Recenter the view" onClick={requestFit}>
-                <Scan aria-hidden="true" />
-                Recenter
-              </Button>
+              <WithTooltip tooltip="Fit the whole room in the view again">
+                <Button variant="ghost" className="h-11 rounded-full bg-card shadow-panel" onClick={requestFit}>
+                  <Scan aria-hidden="true" />
+                  Recenter
+                </Button>
+              </WithTooltip>
               <ToolBar />
               <PlanHint />
             </div>

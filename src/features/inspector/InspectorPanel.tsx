@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { WithTooltip } from '@/components/WithTooltip'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '@/store/ui-store'
 import { FurnitureInspector } from './FurnitureInspector'
@@ -22,19 +23,24 @@ export function InspectorPanel() {
   return (
     <>
       <div className="mb-2 flex items-center gap-2.5">
-        <Button
-          variant="outline"
-          size="icon"
-          className="flex-none rounded-full"
-          aria-expanded={!collapsed}
-          aria-controls={BODY_ID}
-          title={toggleLabel}
-          aria-label={toggleLabel}
-          onClick={() => togglePanel('inspector')}
-        >
-          <ChevronRight aria-hidden="true" className={cn('transition-transform', collapsed && 'rotate-180')} />
-        </Button>
-        <h2 className={cn('text-[15px] text-muted-foreground', collapsed && 'sr-only')}>Properties</h2>
+        <WithTooltip tooltip={toggleLabel}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="flex-none rounded-full bg-card shadow-sm dark:bg-secondary"
+            aria-expanded={!collapsed}
+            aria-controls={BODY_ID}
+            aria-label={toggleLabel}
+            onClick={() => togglePanel('inspector')}
+          >
+            {/* Points to where the panel folds: the side of the page or, in one column, its own header. */}
+            <ChevronRight
+              aria-hidden="true"
+              className={cn('transition-transform max-[1000px]:rotate-90', collapsed && 'rotate-180 max-[1000px]:-rotate-90')}
+            />
+          </Button>
+        </WithTooltip>
+        <h2 className={cn('text-[15px] text-muted-foreground', collapsed && 'min-[1001px]:sr-only')}>Properties</h2>
       </div>
       <div id={BODY_ID} hidden={collapsed}>
         {selection?.kind === 'furniture' ? (

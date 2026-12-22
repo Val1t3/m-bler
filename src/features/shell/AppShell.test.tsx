@@ -18,7 +18,7 @@ describe('AppShell', () => {
   it('places each slot in its own landmark', () => {
     renderShell()
     expect(within(screen.getByRole('banner')).getByRole('heading', { name: /^mobler\s?· Living room$/ })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Workspace' })).getByText('stage content')).toBeInTheDocument()
+    expect(within(screen.getByRole('main', { name: 'Workspace' })).getByText('stage content')).toBeInTheDocument()
     expect(within(screen.getByRole('complementary', { name: 'Properties' })).getByText('inspector content')).toBeInTheDocument()
     expect(within(screen.getByRole('contentinfo', { name: 'Status' })).getByText('status content')).toBeInTheDocument()
     expect(within(screen.getByRole('complementary', { name: 'Catalog' })).getByText('catalog content')).toBeInTheDocument()

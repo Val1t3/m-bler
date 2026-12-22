@@ -10,10 +10,10 @@ interface OpeningToolbarProps extends ToolbarPlacement {
 export function OpeningToolbar({ anchor, bounds, onDuplicate, onDelete }: OpeningToolbarProps) {
   return (
     <ToolbarFrame anchor={anchor} bounds={bounds} label="Window actions">
-      <ToolbarButton title="Duplicate (Ctrl+D)" onClick={onDuplicate}>
+      <ToolbarButton tooltip="Duplicate (Ctrl+D)" onClick={onDuplicate}>
         Duplicate
       </ToolbarButton>
-      <ToolbarButton destructive title="Delete the window (Delete)" onClick={onDelete}>
+      <ToolbarButton destructive tooltip="Delete the window (Delete)" onClick={onDelete}>
         Delete
       </ToolbarButton>
     </ToolbarFrame>

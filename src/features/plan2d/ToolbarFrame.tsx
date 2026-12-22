@@ -10,17 +10,17 @@ export interface ToolbarPlacement {
 
 /** The floating bar of quick actions under the selection. */
 export function ToolbarFrame({ anchor, bounds, label, children }: ToolbarPlacement & { label: string; children: ReactNode }) {
-  // Its own width, measured once rendered, keeps it from overflowing the plan's sides.
-  const [width, setWidth] = useState(0)
-  const { left, top } = toolbarPosition(anchor, bounds, width)
+  // Its own size, measured once rendered, keeps it inside the plan.
+  const [size, setSize] = useState<Size>({ width: 0, height: 0 })
+  const { left, top } = toolbarPosition(anchor, bounds, size)
   return (
     <div
       ref={(el) => {
-        if (el) setWidth(el.offsetWidth)
+        if (el && (el.offsetWidth !== size.width || el.offsetHeight !== size.height)) setSize({ width: el.offsetWidth, height: el.offsetHeight })
       }}
       role="toolbar"
       aria-label={label}
-      className="absolute z-10 flex -translate-x-1/2 gap-1 rounded-full bg-card p-[5px] shadow-panel"
+      className="absolute z-10 flex w-max max-w-[calc(100%-8px)] -translate-x-1/2 flex-wrap justify-center gap-1 rounded-[22px] bg-card p-[5px] shadow-panel"
       style={{ left, top }}
     >
       {children}

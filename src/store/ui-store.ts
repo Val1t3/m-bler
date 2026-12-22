@@ -24,6 +24,15 @@ export const WALL_TOOL_TYPES: Readonly<Partial<Record<Tool, WallType>>> = {
 export const VIEW_MODES = ['2d', 'both', '3d'] as const
 export type ViewMode = (typeof VIEW_MODES)[number]
 
+/**
+ * The view shown when the app opens, for a page width in pixels: the plan and the 3D view, except
+ * when the properties panel leaves too little room for two views side by side. At 1000 px and
+ * below, the page is one column (see `.app-shell` in index.css) and the views are stacked.
+ */
+export function defaultViewMode(pageWidth: number): ViewMode {
+  return pageWidth > 1000 && pageWidth < 1300 ? '2d' : 'both'
+}
+
 /** Grid sizes offered on the plan, in cm. */
 export const GRID_SIZES = [1, 2, 5, 10, 20, 25, 50, 100] as const
 export type GridSize = (typeof GRID_SIZES)[number]
@@ -82,6 +91,7 @@ const UiPrefsSchema = z.object({
 interface UiState {
   selection: Selection | null
   tool: Tool
+  /** Starts from `defaultViewMode`; not persisted, since it depends on the screen. */
   viewMode: ViewMode
   /** Grid size of the plan, in cm; also the snapping step. Persisted. */
   gridSize: GridSize
@@ -129,7 +139,7 @@ export const useUiStore = create<UiState>()(
     (set) => ({
       selection: null,
       tool: 'select',
-      viewMode: '2d',
+      viewMode: defaultViewMode(window.innerWidth),
       gridSize: 10,
       catalogTab: 'mine',
       catalogQuery: '',

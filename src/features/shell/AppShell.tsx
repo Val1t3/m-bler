@@ -19,9 +19,9 @@ export function AppShell({ header, stage, inspector, status, catalog, inspectorC
   return (
     <div className="app-shell" data-inspector={inspectorCollapsed ? 'collapsed' : 'expanded'}>
       <header className="flex flex-wrap items-center gap-2.5 [grid-area:top]">{header}</header>
-      <section aria-label="Workspace" className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2.5 [grid-area:stage]">
+      <main aria-label="Workspace" className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2.5 [grid-area:stage]">
         {stage}
-      </section>
+      </main>
       <aside
         aria-label="Properties"
         className={cn('panel min-h-0 overflow-auto pt-3 pb-5 [grid-area:side]', inspectorCollapsed ? 'px-2.5' : 'px-4')}

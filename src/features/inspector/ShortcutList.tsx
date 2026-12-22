@@ -15,7 +15,7 @@ export function ShortcutList() {
     <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1.5 text-[13px]">
       {SHORTCUTS.map(([keys, action]) => (
         <div key={keys} className="contents">
-          <dt className="justify-self-start rounded-lg bg-secondary px-2 font-extrabold">{keys}</dt>
+          <dt className="self-start justify-self-start rounded-lg bg-secondary px-2 font-extrabold">{keys}</dt>
           <dd className="m-0 text-muted-foreground">{action}</dd>
         </div>
       ))}
