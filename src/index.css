@@ -79,6 +79,8 @@
     --grid: light-dark(#8a5a3a14, #ffe3cc12);
     --grid-major: light-dark(#8a5a3a2b, #ffe3cc26);
     --plan: light-dark(#f2dfc9, #2a2229);
+    --window: light-dark(#d4ecfa, #21465f);
+    --window-outline: light-dark(#2f7fc0, #7cc0f0);
     --sky-1: light-dark(#ffd3b3, #3c2940);
     --sky-2: light-dark(#f8cfd0, #1e2a3a);
     --view3d-top: light-dark(#ffd8bf, #3b2a41);
@@ -86,6 +88,7 @@
     /* materials and lights of the 3D view: the room looks the same in both schemes, only its backdrop changes */
     --view3d-wall: #f7e6d8;
     --view3d-partition: #ecd6c2;
+    --view3d-glass: #a9d8f2;
     --view3d-edge: #4a2e22;
     --view3d-selected: #23877d;
     --parquet-joint: #b8925f;

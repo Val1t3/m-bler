@@ -1,4 +1,6 @@
 import { effectiveBulge, wallMiddle } from '@/domain/geometry/walls'
+import { hostPoint, type HostSegment } from '@/domain/geometry/openings'
+import type { Opening } from '@/domain/opening'
 import type { Wall } from '@/domain/wall'
 
 /** Average width of one character of the label, in screen pixels (12 px bold Nunito). */
@@ -14,21 +16,42 @@ export function fitLabel(name: string, widthPx: number): string {
   return chars > 3 ? `${name.slice(0, chars - 1)}…` : ''
 }
 
-/** Text and position (world cm) of the dimension of a wall: beside its middle, `offset` cm from it, and never upside down. */
-export function wallLabel(wall: Wall, offset: number): { text: string; x: number; y: number; rotation: number } {
+/** A text on the plan, centered on x, y (world cm). */
+interface PlanLabel {
+  text: string
+  x: number
+  y: number
+  rotation: number
+}
+
+/** Rotation in degrees of a text written along `dx, dy`, never upside down. */
+function textRotation(dx: number, dy: number): number {
+  const rotation = (Math.atan2(dy, dx) * 180) / Math.PI
+  if (rotation > 90) return rotation - 180
+  return rotation <= -90 ? rotation + 180 : rotation
+}
+
+/** Distance from the wall to the dimensions of a window, in screen pixels. */
+export const OPENING_LABEL_OFFSET = 14
+
+/** The dimensions of a window, written along its wall `offset` cm from it, on its right: inside the room, for an outer wall. */
+export function openingLabel(opening: Opening, segment: HostSegment, offset: number): PlanLabel {
+  const [x, y] = hostPoint(segment, opening.position, segment.faces[1] + offset)
+  return { text: `${Math.round(opening.width)} cm · sill ${Math.round(opening.sill)}`, x, y, rotation: textRotation(...segment.direction) }
+}
+
+/** Text and position of the dimension of a wall: beside its middle, `offset` cm from it. */
+export function wallLabel(wall: Wall, offset: number): PlanLabel {
   const bulge = effectiveBulge(wall)
   const [mx, my] = wallMiddle(wall)
   const [dx, dy] = [wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]]
   const length = Math.hypot(dx, dy) || 1
   // On the outside of the curve.
   const away = (bulge < 0 ? -1 : 1) * (wall.thickness / 2 + offset)
-  let rotation = (Math.atan2(dy, dx) * 180) / Math.PI
-  if (rotation > 90) rotation -= 180
-  else if (rotation <= -90) rotation += 180
   return {
     text: `${Math.round(length)} cm${bulge ? ` · bulge ${Math.round(Math.abs(bulge))}` : ''}`,
     x: mx - (dy / length) * away,
     y: my + (dx / length) * away,
-    rotation,
+    rotation: textRotation(dx, dy),
   }
 }

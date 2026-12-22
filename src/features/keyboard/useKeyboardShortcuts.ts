@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
+import { hostSegment, slideDirection } from '@/domain/geometry/openings'
+import { duplicateAndSelectOpening } from '@/store/duplicate-opening'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectInstance, selectWall } from '@/store/selectors'
+import { selectInstance, selectOpening, selectWall } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
 import { resolveShortcut, type Command } from './keymap'
 
@@ -16,6 +18,7 @@ function run(command: Command): void {
   const ui = useUiStore.getState()
   const id = ui.selection?.kind === 'furniture' ? ui.selection.id : undefined
   const wallId = ui.selection?.kind === 'wall' ? ui.selection.id : undefined
+  const openingId = ui.selection?.kind === 'opening' ? ui.selection.id : undefined
   switch (command.type) {
     case 'undo':
       return layout.undo()
@@ -30,11 +33,13 @@ function run(command: Command): void {
       if (copy) ui.select({ kind: 'furniture', id: copy })
       const wallCopy = wallId && layout.duplicateWall(wallId)
       if (wallCopy) ui.select({ kind: 'wall', id: wallCopy })
+      if (openingId) duplicateAndSelectOpening(openingId)
       return
     }
     case 'remove':
       if (id) layout.removeInstance(id)
       if (wallId) layout.deleteWall(wallId)
+      if (openingId) layout.deleteOpening(openingId)
       return
     case 'rotate':
       return id ? layout.rotateInstance(id, command.degrees) : undefined
@@ -44,6 +49,11 @@ function run(command: Command): void {
       if (instance) layout.moveInstance(instance.id, instance.x + command.dx * step, instance.y + command.dy * step)
       const wall = selectWall(wallId)(layout)
       if (wall) layout.moveWall(wall.id, wall.a[0] + command.dx * step, wall.a[1] + command.dy * step)
+      const opening = selectOpening(openingId)(layout)
+      const segment = opening && hostSegment(layout.scene.room, opening.host)
+      // A window slides the way the arrow points on the plan, whichever way its wall runs.
+      const direction = segment && slideDirection(segment, command.dx, command.dy)
+      if (direction) layout.moveOpening(opening.id, opening.position + direction * step)
       return
     }
     default: {
@@ -59,7 +69,7 @@ export function useKeyboardShortcuts(): void {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTypingOrInDialog(e.target)) return
       const selection = useUiStore.getState().selection
-      const command = resolveShortcut(e, { selected: selection?.kind === 'opening' ? undefined : selection?.kind })
+      const command = resolveShortcut(e, { selected: selection?.kind })
       if (!command) return
       e.preventDefault()
       run(command)

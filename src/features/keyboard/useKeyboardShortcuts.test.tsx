@@ -92,4 +92,30 @@ describe('useKeyboardShortcuts', () => {
     expect(walls().map((w) => w.id)).toEqual([id])
     expect(useUiStore.getState().selection).toBeNull()
   })
+
+  it('slides the selected window the way the arrow points, duplicates and deletes it', () => {
+    // The bottom wall of the demo room runs from right to left.
+    const id = useLayoutStore.getState().addOpening('e2', 200) ?? ''
+    const openings = () => useLayoutStore.getState().scene.room.openings
+    useUiStore.getState().select({ kind: 'opening', id })
+    key('ArrowRight')
+    key('ArrowLeft', { shiftKey: true })
+    key('ArrowUp')
+    expect(openings()[0].position).toBe(209)
+    key('d', { ctrlKey: true })
+    expect(openings()).toHaveLength(2)
+    expect(useUiStore.getState().selection).toEqual({ kind: 'opening', id: openings()[1].id })
+    key('Delete')
+    expect(openings().map((o) => o.id)).toEqual([id])
+    expect(useUiStore.getState().selection).toBeNull()
+  })
+
+  it('says that a wall is full when the window cannot be duplicated', () => {
+    const id = useLayoutStore.getState().addOpening('e0', 200) ?? ''
+    useLayoutStore.getState().updateOpening(id, { width: 400 })
+    useUiStore.getState().select({ kind: 'opening', id })
+    key('d', { ctrlKey: true })
+    expect(useLayoutStore.getState().scene.room.openings).toHaveLength(1)
+    expect(useUiStore.getState().flash?.message).toMatch(/no free space on this wall/)
+  })
 })

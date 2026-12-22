@@ -1,14 +1,18 @@
 import type { KonvaEventObject, Node } from 'konva/lib/Node'
 import { useEffect, useRef, useState } from 'react'
 import { round1, type Point } from '@/domain/geometry/math'
+import { OPENING_ENDS, createOpening, hostSegment, nearestHost, positionAlong, type HostSegment, type OpeningEnd } from '@/domain/geometry/openings'
 import { constrain45, rotationStep, rotationTowards, snapInstance, snapPoint } from '@/domain/geometry/snapping'
 import { bulgeInRoom, bulgeTowards, drawWall, pointInRoom, reachableEnd, wallEnds, wallLength } from '@/domain/geometry/walls'
+import type { Opening } from '@/domain/opening'
 import { roomSize } from '@/domain/room'
 import type { Wall, WallType } from '@/domain/wall'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectInstance, selectPlacementPreview, selectWall } from '@/store/selectors'
+import { selectHostSegments, selectInstance, selectOpening, selectPlacementPreview, selectWall } from '@/store/selectors'
 import { useUiStore, WALL_TOOL_TYPES, type Tool } from '@/store/ui-store'
 import { FURNITURE_ID_PREFIX, ROTATE_HANDLE } from './FurnitureShape'
+import { OPENING_HANDLE_NAMES, resizeCursor } from './opening-handles'
+import { OPENING_ID_PREFIX } from './OpeningShape'
 import type { Viewport } from './useViewport'
 import { panView, type View } from './viewport'
 import { WALL_HANDLES, WALL_HANDLE_NAMES, type WallHandle } from './wall-handles'
@@ -33,6 +37,9 @@ type Gesture = Origin &
     /** `dx, dy`: from the start of the wall to the grab point, in cm. */
     | { kind: 'move-wall'; id: string; dx: number; dy: number; moved: boolean }
     | { kind: 'reshape-wall'; id: string; handle: WallHandle; moved: boolean }
+    /** `along`: from the center of the window to the grab point, along its wall, in cm. */
+    | { kind: 'move-opening'; id: string; along: number; moved: boolean }
+    | { kind: 'resize-opening'; id: string; end: OpeningEnd; moved: boolean }
   )
 
 /** A press that moves less than this, in screen pixels, is a click: it selects without moving or snapping. */
@@ -40,6 +47,9 @@ const DRAG_THRESHOLD = 3
 
 /** Distance under which the end of a wall sticks to the end of another one, in screen pixels. */
 const WALL_END_RADIUS = 12
+
+/** How far from a wall the window tool still reaches it: in cm, and at least that many screen pixels. */
+const HOST_REACH = { cm: 20, px: 18 }
 
 export type GestureKind = Gesture['kind']
 
@@ -49,17 +59,24 @@ export interface PlanInteractions {
   handlers: { onPointerDown: PointerHandler; onPointerMove: PointerHandler; onPointerUp: PointerHandler; onPointerCancel: PointerHandler }
   /** For the canvas container: a pointer that lost its capture without a pointerup ends its gesture. */
   onLostPointerCapture: (e: { pointerId: number }) => void
-  /** For the canvas container: a piece dragged from the catalog no longer lands on the plan. */
+  /** For the canvas container: a piece dragged from the catalog, or a window about to be placed, is no longer over the plan. */
   onPointerLeave: () => void
   /** The gesture in progress, if any. */
   gesture: GestureKind | null
   /** The wall being drawn, if any. */
   draftWall: Wall | null
+  /** The window that a press would place, with the window tool. */
+  ghostOpening: Opening | null
   cursor: string
 }
 
 /** What the pointer is over; null for the background. */
-type Hit = { kind: 'rotate-handle' } | { kind: 'wall-handle'; handle: WallHandle } | { kind: 'furniture'; id: string } | { kind: 'wall'; id: string } | null
+type Hit =
+  | { kind: 'rotate-handle' }
+  | { kind: 'wall-handle'; handle: WallHandle }
+  | { kind: 'opening-handle'; end: OpeningEnd }
+  | { kind: 'furniture' | 'wall' | 'opening'; id: string }
+  | null
 
 /** Scene id of the group of the given Konva name that holds `target`, if any. */
 function groupId(target: Node, name: string, prefix: string): string | undefined {
@@ -71,23 +88,42 @@ function hitOf(target: Node): Hit {
   if (target.hasName(ROTATE_HANDLE)) return { kind: 'rotate-handle' }
   const handle = WALL_HANDLES.find((id) => target.hasName(WALL_HANDLE_NAMES[id]))
   if (handle) return { kind: 'wall-handle', handle }
+  const end = OPENING_ENDS.find((id) => target.hasName(OPENING_HANDLE_NAMES[id]))
+  if (end) return { kind: 'opening-handle', end }
   const instance = groupId(target, 'furniture', FURNITURE_ID_PREFIX)
   if (instance) return { kind: 'furniture', id: instance }
+  const opening = groupId(target, 'opening', OPENING_ID_PREFIX)
+  if (opening) return { kind: 'opening', id: opening }
   const wall = groupId(target, 'wall', WALL_ID_PREFIX)
   return wall ? { kind: 'wall', id: wall } : null
 }
 
 type Hover = NonNullable<Hit>['kind'] | null
 
-const CURSORS: Record<GestureKind, string> = {
+/** The handles of a window have their own cursor, which follows its wall (see resizeCursor). */
+const CURSORS: Record<Exclude<GestureKind, 'resize-opening'>, string> = {
   pan: 'grabbing',
   move: 'grabbing',
   rotate: 'alias',
   'draw-wall': 'crosshair',
   'move-wall': 'grabbing',
   'reshape-wall': 'move',
+  'move-opening': 'grabbing',
 }
-const HOVER_CURSORS: Record<NonNullable<Hover>, string> = { furniture: 'grab', wall: 'grab', 'rotate-handle': 'alias', 'wall-handle': 'move' }
+const HOVER_CURSORS: Record<Exclude<NonNullable<Hover>, 'opening-handle'>, string> = {
+  furniture: 'grab',
+  wall: 'grab',
+  opening: 'grab',
+  'rotate-handle': 'alias',
+  'wall-handle': 'move',
+}
+
+/** What stays within reach of the pointer while a building tool is active; the rest is built over. */
+function isGrabbable(kind: NonNullable<Hit>['kind'], tool: Tool): boolean {
+  if (tool === 'select' || kind === 'wall-handle' || kind === 'opening-handle') return true
+  // A second window in the place of the first one would be of no use.
+  return tool === 'window' && kind === 'opening'
+}
 
 /** Aims a piece dragged from the catalog at the pointer (snapped unless Alt is held). False when no catalog drag is in progress. */
 function aimCatalogDrop(evt: PointerEvent, viewport: Viewport): boolean {
@@ -120,6 +156,33 @@ function newWall(type: WallType, a: Point, b: Point): Wall {
   return drawWall(type, a, b, { ...roomSize(room), height: room.height })
 }
 
+/** Snapping of a window along its wall: to the grid, unless Alt is held. */
+const alongGrid = (evt: PointerEvent) => (evt.altKey ? {} : { grid: useUiStore.getState().gridSize })
+
+/** The window that a press at `p` would place in the closest wall, if one is within reach. */
+function aimOpening(evt: PointerEvent, p: Point, scale: number): Opening | undefined {
+  const { room } = useLayoutStore.getState().scene
+  const nearest = nearestHost(room, p, Math.max(HOST_REACH.cm, HOST_REACH.px / scale))
+  return nearest && createOpening(room, nearest.host, nearest.position, alongGrid(evt).grid)
+}
+
+/** Places a window in the wall closest to `p` and selects it. */
+function placeOpening(evt: PointerEvent, p: Point, scale: number): void {
+  const ui = useUiStore.getState()
+  const aimed = aimOpening(evt, p, scale)
+  const id = aimed && useLayoutStore.getState().addOpening(aimed.host, aimed.position)
+  if (id) ui.select({ kind: 'opening', id })
+  else ui.showFlash('Click a wall of the room or a full interior wall to place a window.')
+}
+
+/** A window of the scene and its wall. */
+function hostedOpening(id: string): { opening: Opening; segment: HostSegment } | undefined {
+  const layout = useLayoutStore.getState()
+  const opening = selectOpening(id)(layout)
+  const segment = opening && hostSegment(layout.scene.room, opening.host)
+  return segment && { opening, segment }
+}
+
 const clearCatalogDrop = () => useUiStore.getState().setCatalogDropTarget(null)
 
 /**
@@ -127,7 +190,8 @@ const clearCatalogDrop = () => useUiStore.getState().setCatalogDropTarget(null)
  * furniture to move it (snapped to the grid and the walls, Alt to place it freely), drag the
  * rotation handle to turn it (15° steps, 90° with Shift, 1° with Alt), drag the background
  * to pan. Interior walls move the same way, and their handles move an end (45° angles with
- * Shift) or bend a curved one. With a wall tool, a drag draws a wall instead.
+ * Shift) or bend a curved one. Windows slide along their wall, and their handles change their width.
+ * With a wall tool, a drag draws a wall instead; with the window tool, a press places a window.
  * A drag is one undo step (beginGesture on the first move, endGesture on release).
  * While a piece is dragged from the catalog, the pointer over the plan sets its drop target.
  */
@@ -136,7 +200,13 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
   const [gesture, setGesture] = useState<GestureKind | null>(null)
   const [hover, setHover] = useState<Hover>(null)
   const [draft, setDraft] = useState<Wall | null>(null)
+  const [ghost, setGhost] = useState<Opening | null>(null)
   const tool = useUiStore((s) => s.tool)
+  const openingId = useUiStore((s) => (s.selection?.kind === 'opening' ? s.selection.id : undefined))
+  const openingCursor = useLayoutStore((s) => {
+    const segment = selectHostSegments(s).get(selectOpening(openingId)(s)?.host ?? '')
+    return segment ? resizeCursor(segment) : 'default'
+  })
 
   const start = (next: Gesture, e: KonvaEventObject<PointerEvent>) => {
     gestureRef.current = next
@@ -183,6 +253,7 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
     const ui = useUiStore.getState()
     const layout = useLayoutStore.getState()
     const hit = evt.button === 0 ? hitOf(e.target) : null
+    setGhost(null)
     const p = viewport.clientToWorld(evt.clientX, evt.clientY)
     const wallType = WALL_TOOL_TYPES[ui.tool]
     if (hit?.kind === 'wall-handle' && ui.selection?.kind === 'wall') {
@@ -191,6 +262,16 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
       ui.select(null)
       const a = aimWallEnd(evt, [p.x, p.y], viewport.transform.scale)
       start({ ...origin, kind: 'draw-wall', tool: ui.tool, from: a, wall: newWall(wallType, a, a), drawn: false }, e)
+    } else if (hit?.kind === 'opening-handle' && ui.selection?.kind === 'opening') {
+      start({ ...origin, kind: 'resize-opening', id: ui.selection.id, end: hit.end, moved: false }, e)
+    } else if (hit?.kind === 'opening') {
+      const hosted = hostedOpening(hit.id)
+      if (!hosted) return
+      ui.select({ kind: 'opening', id: hit.id })
+      const along = positionAlong(hosted.segment, [p.x, p.y]) - hosted.opening.position
+      start({ ...origin, kind: 'move-opening', id: hit.id, along, moved: false }, e)
+    } else if (evt.button === 0 && ui.tool === 'window') {
+      placeOpening(evt, [p.x, p.y], viewport.transform.scale)
     } else if (hit?.kind === 'rotate-handle' && ui.selection?.kind === 'furniture') {
       start({ ...origin, kind: 'rotate', id: ui.selection.id, moved: false }, e)
     } else if (hit?.kind === 'furniture') {
@@ -214,7 +295,13 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
     const { evt } = e
     const g = gestureRef.current
     if (!g) {
-      if (!aimCatalogDrop(evt, viewport)) setHover(hitOf(e.target)?.kind ?? null)
+      if (aimCatalogDrop(evt, viewport)) return
+      const over = hitOf(e.target)?.kind ?? null
+      setHover(over)
+      if (tool !== 'window') return
+      const p = viewport.clientToWorld(evt.clientX, evt.clientY)
+      const aimed = over && isGrabbable(over, tool) ? undefined : aimOpening(evt, [p.x, p.y], viewport.transform.scale)
+      setGhost(aimed ?? null)
       return
     }
     if (evt.pointerId !== g.pointerId) return
@@ -269,6 +356,16 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
         }
         return
       }
+      case 'move-opening': {
+        const hosted = hostedOpening(g.id)
+        if (hosted) layout.moveOpening(g.id, positionAlong(hosted.segment, [p.x, p.y]) - g.along, alongGrid(evt))
+        return
+      }
+      case 'resize-opening': {
+        const hosted = hostedOpening(g.id)
+        if (hosted) layout.resizeOpening(g.id, g.end, positionAlong(hosted.segment, [p.x, p.y]), alongGrid(evt))
+        return
+      }
       default: {
         const unknown: never = g
         return unknown
@@ -282,15 +379,21 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
     if (g?.kind === 'draw-wall' && g.pointerId === e.evt.pointerId) buildWall(g)
   }
 
-  // A wall tool draws over whatever is under the pointer, except the handle that bends the wall just drawn.
-  const hoverCursor = tool !== 'select' && hover !== 'wall-handle' ? 'crosshair' : hover ? HOVER_CURSORS[hover] : 'default'
+  const idleCursor = tool === 'select' ? 'default' : 'crosshair'
+  const cursorOver = (over: NonNullable<Hover>) => (over === 'opening-handle' ? openingCursor : HOVER_CURSORS[over])
+  const hoverCursor = hover && isGrabbable(hover, tool) ? cursorOver(hover) : idleCursor
+  const cursorDuring = (kind: GestureKind) => (kind === 'resize-opening' ? openingCursor : CURSORS[kind])
   return {
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: (e) => finish(e.evt.pointerId) },
     onLostPointerCapture: (e) => finish(e.pointerId),
-    onPointerLeave: clearCatalogDrop,
+    onPointerLeave: () => {
+      clearCatalogDrop()
+      setGhost(null)
+    },
     gesture,
     // Escape goes back to the select tool, which gives up the wall being drawn.
     draftWall: draft && WALL_TOOL_TYPES[tool] === draft.type && wallLength(draft) >= 1 ? draft : null,
-    cursor: gesture ? CURSORS[gesture] : hoverCursor,
+    ghostOpening: tool === 'window' ? ghost : null,
+    cursor: gesture ? cursorDuring(gesture) : hoverCursor,
   }
 }

@@ -2,9 +2,11 @@ import { TEMPLATE_PREVIEWS, type ModelPreview } from '@/domain/catalog'
 import type { FurnitureModel } from '@/domain/furniture-model'
 import { computeIssues, countOverlapping, type Issue } from '@/domain/geometry/collision'
 import type { Polygon } from '@/domain/geometry/math'
+import { hostSegment, openingProblem, type HostSegment, type OpeningProblem } from '@/domain/geometry/openings'
 import { freeFloorArea } from '@/domain/geometry/stats'
 import { wallQuads } from '@/domain/geometry/walls'
 import type { Instance } from '@/domain/instance'
+import type { Opening } from '@/domain/opening'
 import { roomSize, type Room } from '@/domain/room'
 import { currentLayoutOf, type Layout, type Scene } from '@/domain/scene'
 import type { Wall } from '@/domain/wall'
@@ -63,6 +65,70 @@ export const selectWall =
   (id: string | undefined) =>
   (s: SceneState): Wall | undefined =>
     id === undefined ? undefined : s.scene.room.walls.find((w) => w.id === id)
+
+/** A window by id. */
+export const selectOpening =
+  (id: string | undefined) =>
+  (s: SceneState): Opening | undefined =>
+    id === undefined ? undefined : s.scene.room.openings.find((o) => o.id === id)
+
+const openingProblemsOf = memoizeLast((room: Room) => {
+  const problems = new Map<string, OpeningProblem>()
+  for (const opening of room.openings) {
+    const problem = openingProblem(opening, room)
+    if (problem) problems.set(opening.id, problem)
+  }
+  return problems
+})
+
+/** Problems of the windows, by window id (above the ceiling, overlapping another window). */
+export const selectOpeningProblems = (s: SceneState): ReadonlyMap<string, OpeningProblem> => openingProblemsOf(s.scene.room)
+
+/**
+ * Keeps the entries of the last map that did not change: moving one wall or window then
+ * leaves alone the shapes built from the others.
+ */
+function reuseEntries<V>(isSame: (a: V, b: V) => boolean): (next: Map<string, V>) => Map<string, V> {
+  let last = new Map<string, V>()
+  return (next) => {
+    last = new Map(
+      [...next].map(([key, value]) => {
+        const before = last.get(key)
+        return [key, before !== undefined && isSame(before, value) ? before : value]
+      }),
+    )
+    return last
+  }
+}
+
+const sameValues = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((v, k) => v === b[k])
+
+const reuseSegments = reuseEntries<HostSegment>((a, b) => sameValues([...a.a, ...a.b, ...a.faces], [...b.a, ...b.b, ...b.faces]))
+
+const hostSegmentsOf = memoizeLast((room: Room) => {
+  const segments = new Map<string, HostSegment>()
+  for (const { host } of room.openings) {
+    const segment = segments.has(host) ? undefined : hostSegment(room, host)
+    if (segment) segments.set(host, segment)
+  }
+  return reuseSegments(segments)
+})
+
+/** The walls that hold windows, by host id; each one is the same object until that wall changes. */
+export const selectHostSegments = (s: SceneState): ReadonlyMap<string, HostSegment> => hostSegmentsOf(s.scene.room)
+
+const reuseOpenings = reuseEntries<readonly Opening[]>(sameValues)
+
+const buildableOpeningsOf = memoizeLast((room: Room) => {
+  const byHost = new Map<string, Opening[]>()
+  for (const opening of room.openings) {
+    if (!openingProblemsOf(room).has(opening.id)) byHost.set(opening.host, [...(byHost.get(opening.host) ?? []), opening])
+  }
+  return reuseOpenings(byHost)
+})
+
+/** The windows without problems, by host wall: the ones that are cut out of their wall in 3D. The array of a wall is the same until its windows change. */
+export const selectBuildableOpenings = (s: SceneState): ReadonlyMap<string, readonly Opening[]> => buildableOpeningsOf(s.scene.room)
 
 const wallObstaclesOf = memoizeLast((walls: readonly Wall[]): Polygon[] => walls.flatMap(wallQuads))
 

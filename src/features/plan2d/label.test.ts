@@ -1,5 +1,8 @@
+import { hostSegment } from '@/domain/geometry/openings'
+import type { Opening } from '@/domain/opening'
+import { rectangleOutline } from '@/domain/room'
 import type { Wall } from '@/domain/wall'
-import { fitLabel, wallLabel } from './label'
+import { fitLabel, openingLabel, wallLabel } from './label'
 
 describe('fitLabel', () => {
   it('keeps a name that fits', () => {
@@ -31,5 +34,14 @@ describe('wallLabel', () => {
   it('sits outside the curve and gives its bulge', () => {
     expect(wallLabel({ ...wall, type: 'curved', bulge: 40 }, 15)).toMatchObject({ text: '200 cm · bulge 40', x: 100, y: 160 })
     expect(wallLabel({ ...wall, type: 'curved', bulge: -40 }, 15)).toMatchObject({ text: '200 cm · bulge 40', x: 100, y: 40 })
+  })
+})
+
+describe('openingLabel', () => {
+  it('gives the width and the sill inside the room, never upside down', () => {
+    const opening: Opening = { id: 'o', type: 'window', host: 'e2', position: 100, width: 80, height: 120, sill: 90 }
+    // The bottom wall runs from right to left.
+    const segment = hostSegment({ outline: rectangleOutline(400, 300), walls: [] }, 'e2')
+    expect(segment && openingLabel(opening, segment, 15)).toEqual({ text: '80 cm · sill 90', x: 300, y: 285, rotation: 0 })
   })
 })
