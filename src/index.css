@@ -37,10 +37,12 @@
     --color-accent: var(--accent);
     --color-accent-foreground: var(--accent-foreground);
     --color-destructive: var(--destructive);
+    --color-danger: var(--danger);
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
     --color-warm: var(--warm);
+    --color-warm-foreground: var(--warm-foreground);
     --color-warn: var(--warn);
     --color-wall: var(--wall);
     --color-floor: var(--floor);
@@ -51,29 +53,33 @@
     color-scheme: light dark;
     --radius: 0.875rem;
 
-    /* shadcn tokens, mapped onto the peach / cream / teal palette */
+    /* shadcn tokens, mapped onto the peach / cream / teal palette. Text colors keep a contrast
+       of at least 4.5:1 on --card and --secondary (WCAG AA), and --ring at least 3:1. */
     --background: light-dark(#f8e6d3, #211a26);
     --foreground: light-dark(#3e2f29, #f5ebe3);
     --card: light-dark(#fffaf4, #2d2433);
     --card-foreground: var(--foreground);
     --popover: var(--card);
     --popover-foreground: var(--foreground);
-    --primary: light-dark(#23877d, #72cdc1);
+    --primary: light-dark(#1c736a, #72cdc1);
     --primary-foreground: light-dark(#ffffff, #0f2f2b);
     --secondary: light-dark(#f6eadc, #3a2f41);
     --secondary-foreground: var(--foreground);
     --muted: var(--secondary);
-    --muted-foreground: light-dark(#86705f, #bcab9f);
+    --muted-foreground: light-dark(#6f5b4b, #bcab9f);
     --accent: light-dark(#d9efea, #21403d);
     --accent-foreground: var(--primary);
-    --destructive: #d64f45;
+    --destructive: #c9433a;
     --border: light-dark(#ead8c4, #4b3e52);
     --input: var(--border);
-    --ring: light-dark(#e2774f, #f29b78);
+    --ring: light-dark(#c4552c, #f29b78);
 
     /* app tokens */
     --warm: light-dark(#e2774f, #f29b78);
-    --warn: #df9124;
+    --warm-foreground: #2e1a12;
+    --warn: light-dark(#96590a, #df9124);
+    /* --destructive as a text color: that one is a fill, under white text */
+    --danger: light-dark(#ab3028, #f59389);
     --wall: light-dark(#7a5848, #d9c3b3);
     --floor: light-dark(#fbebd6, #3a2f2a);
     --grid: light-dark(#8a5a3a14, #ffe3cc12);
@@ -128,10 +134,6 @@
         cursor: grabbing !important;
         user-select: none;
     }
-    :focus-visible {
-        outline: 3px solid var(--ring);
-        outline-offset: 2px;
-    }
     @media (prefers-reduced-motion: reduce) {
         *,
         *::before,
@@ -140,6 +142,22 @@
             transition: none !important;
         }
     }
+}
+
+/* Outside the layers, to win over the utilities of the shadcn components (`outline-none` and their
+   own fainter ring): the same focus outline everywhere. A scrolling container, which would clip
+   it, draws it inside its items with `--focus-offset`. */
+:focus-visible {
+    --tw-ring-shadow: 0 0 #0000;
+    outline: 3px solid var(--ring);
+    outline-offset: var(--focus-offset, 2px);
+}
+:is(input, select, textarea):focus-visible {
+    outline-offset: var(--focus-offset, 0px);
+}
+/* Outside the layers too: the shadcn button is lighter than the text around it. */
+button {
+    font-weight: 700;
 }
 
 @layer components {

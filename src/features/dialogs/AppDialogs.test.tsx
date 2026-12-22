@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TEMPLATES } from '@/domain/catalog'
 import { roomSize } from '@/domain/room'
@@ -35,6 +35,24 @@ describe('AppDialogs', () => {
   it('renders nothing without a request', () => {
     render(<AppDialogs />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('gives the focus back to the control that opened the dialog, a cancelled deletion included', async () => {
+    render(
+      <>
+        <button type="button" onClick={() => ui().openDialog({ type: 'edit-furniture', modelId: scene().models[0].id })}>
+          Open
+        </button>
+        <AppDialogs />
+      </>,
+    )
+    const opener = screen.getByRole('button', { name: 'Open' })
+    await userEvent.click(opener)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete from the catalog' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('dialog')).toContainElement(document.activeElement as HTMLElement | null)
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(opener).toHaveFocus())
   })
 
   describe('new room', () => {

@@ -9,12 +9,14 @@ import { useLayoutStore } from '@/store/layout-store'
 import { useUiStore } from '@/store/ui-store'
 import { DIALOG_CLASS, INPUT_CLASS, MESSAGE_CLASS } from './dialog-styles'
 import { FormField } from './FormField'
+import { useReturnFocus } from './useReturnFocus'
 
 const { side, height } = ROOM_LIMITS
 
 /** "New room": replaces the room with an empty rectangle, optionally clearing the furniture. */
 export function RoomDialog() {
   const closeDialog = useUiStore((s) => s.closeDialog)
+  const returnFocus = useReturnFocus()
   const [values, setValues] = useState({ name: 'My room', length: '420', width: '360', height: '250' })
   const [clearFurniture, setClearFurniture] = useState(true)
   const [error, setError] = useState<string>()
@@ -38,7 +40,7 @@ export function RoomDialog() {
 
   return (
     <Dialog open onOpenChange={(open) => !open && closeDialog()}>
-      <DialogContent className={DIALOG_CLASS} showCloseButton={false}>
+      <DialogContent className={DIALOG_CLASS} showCloseButton={false} {...returnFocus}>
         <DialogTitle className="text-2xl">New room</DialogTitle>
         <form className="grid gap-2.5" onSubmit={submit} noValidate>
           <FormField label="Name">
@@ -60,7 +62,7 @@ export function RoomDialog() {
             <Checkbox checked={clearFurniture} onCheckedChange={(checked) => setClearFurniture(checked === true)} />
             Remove the placed furniture (it stays in the catalog)
           </label>
-          <p role="alert" className={`${MESSAGE_CLASS} text-destructive`}>
+          <p role="alert" className={`${MESSAGE_CLASS} text-danger`}>
             {error}
           </p>
           <DialogFooter>

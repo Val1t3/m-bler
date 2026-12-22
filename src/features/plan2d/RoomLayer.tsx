@@ -18,9 +18,9 @@ export function RoomLayer({ length, width, gridSize, scale, fontSize, colors }: 
   return (
     <Layer listening={false}>
       <Rect x={-OUTER_WALL_THICKNESS} y={-OUTER_WALL_THICKNESS} width={length + 2 * OUTER_WALL_THICKNESS} height={width + 2 * OUTER_WALL_THICKNESS} fill={colors.wall} />
-      <Rect width={length} height={width} fill={colors.floor} />
+      <Rect id="room-floor" width={length} height={width} fill={colors.floor} />
       <GridPattern length={length} width={width} gridSize={gridSize} scale={scale} color={colors.grid} majorColor={colors.gridMajor} />
-      <CenteredText text={`${length} cm`} x={length / 2} y={-OUTER_WALL_THICKNESS - fontSize} fontSize={fontSize} fill={colors.muted} />
+      <CenteredText name="room-dimension" text={`${length} cm`} x={length / 2} y={-OUTER_WALL_THICKNESS - fontSize} fontSize={fontSize} fill={colors.muted} />
       <CenteredText
         text={`${width} cm`}
         x={-OUTER_WALL_THICKNESS - fontSize}

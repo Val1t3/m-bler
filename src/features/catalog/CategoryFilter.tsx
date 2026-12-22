@@ -41,7 +41,7 @@ export function CategoryFilter() {
   const toggleCategory = useUiStore((s) => s.toggleCategory)
   const showAllCategories = useUiStore((s) => s.showAllCategories)
   return (
-    <div role="group" aria-label="Filter by category" className="grid content-start gap-1 overflow-auto py-0.5 pr-1">
+    <div role="group" aria-label="Filter by category" className="grid [--focus-offset:-3px] content-start gap-1 overflow-auto py-0.5 pr-1">
       <FilterButton label="All" color={ALL_COLOR} Icon={ALL_CATEGORIES_ICON} pressed={shown.length === 0} onClick={showAllCategories} />
       {CATEGORY_IDS.map((id) => (
         <FilterButton

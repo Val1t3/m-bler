@@ -8,7 +8,7 @@ test('renders the app shell, the 2D plan (Konva) then the 3D view (three.js)', a
 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'mobler' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Workspace' })).toBeVisible()
+  await expect(page.getByRole('main', { name: 'Workspace' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Catalog' })).toBeVisible()
   await expect(page.getByTestId('plan-2d').locator('canvas').first()).toBeVisible()
@@ -39,7 +39,7 @@ test('keeps the scene after a reload', async ({ page }) => {
 test('stacks the panels in one column on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 })
   await page.goto('/')
-  const stage = await page.getByRole('region', { name: 'Workspace' }).boundingBox()
+  const stage = await page.getByRole('main', { name: 'Workspace' }).boundingBox()
   const inspector = await page.getByRole('complementary', { name: 'Properties' }).boundingBox()
   expect(stage && inspector && inspector.y > stage.y + stage.height).toBe(true)
 })

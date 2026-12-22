@@ -17,7 +17,7 @@ function Counter({ warning = false, children }: { warning?: boolean; children: R
     <span
       className={cn(
         'rounded-full bg-card/80 px-3 py-[3px] [&_b]:text-foreground [&_b]:tabular-nums',
-        warning && 'bg-destructive/15 text-destructive [&_b]:text-destructive',
+        warning && 'bg-[color-mix(in_srgb,var(--destructive)_14%,var(--card))] text-danger [&_b]:text-danger',
       )}
     >
       {children}

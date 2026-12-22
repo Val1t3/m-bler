@@ -1,5 +1,5 @@
-/** Shared look of the app's dialogs, after the prototype: large radius, card background. */
-export const DIALOG_CLASS = 'gap-3 rounded-[28px] border-0 bg-card p-6 shadow-panel sm:max-w-[480px]'
+/** Shared look of the app's dialogs, after the prototype: large radius, card background. A screen shorter than the dialog scrolls it. */
+export const DIALOG_CLASS = 'max-h-[calc(100dvh-2rem)] gap-3 overflow-y-auto rounded-[28px] border-0 bg-card p-6 shadow-panel sm:max-w-[480px]'
 
 export const INPUT_CLASS = 'bg-card text-foreground'
 

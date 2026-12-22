@@ -88,6 +88,24 @@ export async function konvaBodyFill(page: Page, selector: string): Promise<strin
   }, selector)
 }
 
+/** Fill color of a single Konva node. */
+export async function konvaFill(page: Page, selector: string): Promise<string> {
+  return page.evaluate((sel) => {
+    const node = (window as unknown as { Konva?: KonvaGlobal }).Konva?.stages[0]?.findOne(sel)
+    if (!node?.fill) throw new Error(`No Konva shape matches ${sel}`)
+    return node.fill()
+  }, selector)
+}
+
+/** Width of a Konva text as it was laid out, and as the font loaded now draws it. */
+export async function konvaTextWidths(page: Page, selector: string): Promise<{ laidOut: number; drawn: number }> {
+  return page.evaluate((sel) => {
+    const node = (window as unknown as { Konva?: KonvaGlobal }).Konva?.stages[0]?.findOne(sel)
+    if (!node?.text || !node.getTextWidth || !node.measureSize) throw new Error(`No Konva text matches ${sel}`)
+    return { laidOut: node.getTextWidth(), drawn: node.measureSize(node.text()).width }
+  }, selector)
+}
+
 /** Drags with the mouse between two page points, with intermediate moves so the plan sees a drag. */
 export async function dragBetween(
   page: Page,
@@ -124,4 +142,10 @@ interface KonvaTransform {
 interface KonvaNode {
   getClientRect: () => Box
   getChildren?: () => { fill: () => string }[]
+  /** Shapes only. */
+  fill?: () => string
+  /** Texts only. */
+  text?: () => string
+  getTextWidth?: () => number
+  measureSize?: (text: string) => { width: number }
 }

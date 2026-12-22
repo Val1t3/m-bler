@@ -1,5 +1,5 @@
 import { useLayoutStore } from './layout-store'
-import { UI_STORAGE_KEY, useUiStore } from './ui-store'
+import { defaultViewMode, UI_STORAGE_KEY, useUiStore } from './ui-store'
 
 const initialUi = useUiStore.getState()
 const initialLayout = useLayoutStore.getState()
@@ -11,9 +11,21 @@ beforeEach(() => {
   useLayoutStore.setState(initialLayout, true)
 })
 
+describe('defaultViewMode', () => {
+  it.each([
+    [375, 'both'],
+    [1000, 'both'],
+    [1001, '2d'],
+    [1299, '2d'],
+    [1300, 'both'],
+  ])('opens a page %i px wide on the view "%s"', (width, mode) => {
+    expect(defaultViewMode(width)).toBe(mode)
+  })
+})
+
 describe('useUiStore', () => {
   it('starts with nothing selected, the select tool and a 10 cm grid', () => {
-    expect(ui()).toMatchObject({ selection: null, tool: 'select', viewMode: '2d', gridSize: 10, catalogTab: 'mine' })
+    expect(ui()).toMatchObject({ selection: null, tool: 'select', viewMode: defaultViewMode(window.innerWidth), gridSize: 10, catalogTab: 'mine' })
   })
 
   it('changes the selection, the tool and the view mode', () => {

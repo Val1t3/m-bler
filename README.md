@@ -4,7 +4,7 @@ Lay out your apartment the way you would in The Sims' build mode.
 
 mobler rebuilds your home from your measurements and photos. You then move your furniture around to try out new layouts, on a top-down 2D plan or in a 3D view.
 
-> **Project status:** the technical foundation is in place. For now the app mainly checks that everything works together: a piece of furniture can be moved on the 2D plan, and you can switch to the 3D view.
+> **Project status:** one rectangular room at a time. Create it from its measurements, draw interior walls, place windows, drag furniture from the catalog, and see the result on the plan and in 3D. The scene is saved in the browser, and can be exported and imported as JSON. Generating a room from photos is not there yet.
 
 ## Requirements
 
@@ -55,10 +55,15 @@ bunx playwright install chromium
 ```
 src/
 ├── domain/        # Business models (zod schemas, derived types)
-├── store/         # zustand store: source of truth for the layout
+├── store/         # zustand stores: the scene (source of truth) and the interface state
 ├── features/
+│   ├── shell/     # Page layout, header, tools, status bar
+│   ├── catalog/   # Furniture tray, dragged onto the plan
 │   ├── plan2d/    # Top-down plan (Konva)
-│   └── view3d/    # 3D scene (React Three Fiber), loaded on demand
+│   ├── view3d/    # 3D scene (React Three Fiber), loaded on demand
+│   ├── inspector/ # Properties of the room or of the selection
+│   ├── dialogs/   # Room, furniture, export / import
+│   └── keyboard/  # Shortcuts
 ├── components/ui/ # Generated shadcn components
 └── lib/           # Utilities
 e2e/               # Playwright tests

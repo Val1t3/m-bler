@@ -77,12 +77,12 @@ export function panView(start: View, dx: number, dy: number, scale: number): Vie
 
 /**
  * Position of a toolbar centered under `anchor` (screen pixels), kept inside the canvas:
- * 4 px from its sides, and 44 px above its bottom so the toolbar stays visible.
+ * 4 px from its sides and top, and never past its bottom.
  */
-export function toolbarPosition(anchor: { x: number; y: number }, size: Size, toolbarWidth: number): { left: number; top: number } {
-  const half = toolbarWidth / 2
+export function toolbarPosition(anchor: { x: number; y: number }, size: Size, toolbar: Size): { left: number; top: number } {
+  const half = toolbar.width / 2
   return {
     left: clamp(anchor.x, half + 4, Math.max(half + 4, size.width - half - 4)),
-    top: clamp(anchor.y + 12, 4, Math.max(4, size.height - 44)),
+    top: clamp(anchor.y + 12, 4, Math.max(4, size.height - toolbar.height)),
   }
 }

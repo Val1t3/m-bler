@@ -44,7 +44,7 @@ describe('CatalogTray', () => {
     expect(screen.getByRole('button', { name: 'Templates' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'My furniture' })).toHaveAttribute('aria-pressed', 'false')
     expect(itemNames()).toHaveLength(TEMPLATES.length)
-    expect(within(list()).queryAllByTitle('Pieces placed in the room')).toHaveLength(0)
+    expect(within(list()).queryAllByText(/\d placed/)).toHaveLength(0)
   })
 
   it('searches and filters by category', async () => {
