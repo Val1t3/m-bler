@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { TEMPLATES, createModel, demoScene } from '@/domain/catalog'
+import { TEMPLATES, createModel, demoScene, emptyScene } from '@/domain/catalog'
 import { FurnitureDraftSchema, FurnitureModelSchema, type FurnitureModel } from '@/domain/furniture-model'
 import { defaultSeatDepth } from '@/domain/geometry/furniture'
 import { snapInstance } from '@/domain/geometry/snapping'
@@ -70,8 +70,8 @@ export interface LayoutState {
   /** Removes a model from the catalog with all its instances, in every layout. */
   deleteModel: (id: string) => void
 
-  /** Replaces the room with a new empty one, optionally removing all the furniture. Returns an error message if the input is invalid. */
-  createRoom: (input: unknown, options?: { clearFurniture?: boolean }) => string | undefined
+  /** Starts over with a new empty room and an empty catalog. Returns an error message if the input is invalid. */
+  createRoom: (input: unknown) => string | undefined
   /** Changes the room's name or dimensions; interior walls, windows and doors are moved back inside it. Returns an error message if the input is invalid. */
   updateRoom: (input: unknown) => string | undefined
   /** Builds an interior wall from `a` to `b` (cm), kept inside the room. Returns its id, or undefined if it is too short or too long. */
@@ -378,16 +378,10 @@ export const useLayoutStore = create<LayoutState>()(
           })
         },
 
-        createRoom: (input, { clearFurniture = false } = {}) => {
+        createRoom: (input) => {
           const draft = RoomDraftSchema.safeParse(input)
           if (!draft.success) return firstMessage(draft.error)
-          const { name, length, width, height } = draft.data
-          const { scene } = get()
-          commit({
-            ...scene,
-            room: { id: createId('r'), name, outline: rectangleOutline(length, width), height, walls: [], openings: [] },
-            layouts: clearFurniture ? scene.layouts.map((l) => ({ ...l, instances: [] })) : scene.layouts,
-          })
+          commit(emptyScene(draft.data))
           return undefined
         },
 

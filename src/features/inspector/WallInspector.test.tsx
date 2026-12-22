@@ -12,7 +12,7 @@ beforeEach(() => {
   localStorage.clear()
   useLayoutStore.setState(initialLayout, true)
   useUiStore.setState(initialUi, true)
-  useLayoutStore.getState().createRoom({ name: 'Test', length: 400, width: 300, height: 250 }, { clearFurniture: true })
+  useLayoutStore.getState().createRoom({ name: 'Test', length: 400, width: 300, height: 250 })
 })
 
 /** Builds a wall from 100,100 to 300,100, selects it and shows the panel. */

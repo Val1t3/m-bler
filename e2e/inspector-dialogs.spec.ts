@@ -46,6 +46,7 @@ test.beforeEach(async ({ page }) => {
 test('creates a new empty room from the header', async ({ page }) => {
   await page.getByRole('button', { name: 'New room' }).click()
   const dialog = page.getByRole('dialog', { name: 'New room' })
+  await dialog.getByRole('button', { name: 'Start from scratch' }).click()
   await dialog.getByLabel('Name').fill('Bedroom')
   await dialog.getByLabel('Length (cm)').fill('300')
   await dialog.getByRole('button', { name: 'Create the room' }).click()

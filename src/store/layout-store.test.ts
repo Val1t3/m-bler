@@ -290,19 +290,22 @@ describe('the catalog', () => {
 describe('the room', () => {
   const room = { name: 'Bedroom', length: 300, width: 280, height: 240 }
 
-  it('creates an empty room and keeps the furniture', () => {
-    const count = instances().length
+  it('starts over with an empty room and an empty catalog, in one undo step', () => {
+    const before = scene()
     expect(store().createRoom(room)).toBeUndefined()
     expect(scene().room).toMatchObject({ name: 'Bedroom', height: 240, walls: [], openings: [] })
     expect(roomSize(scene().room)).toEqual({ length: 300, width: 280 })
-    expect(instances()).toHaveLength(count)
+    expect(instances()).toEqual([])
+    expect(scene().models).toEqual([])
+    expect(SceneSchema.safeParse(scene()).success).toBe(true)
+    expect(store().history.past).toHaveLength(1)
+    store().undo()
+    expect(scene()).toBe(before)
   })
 
-  it('creates a room without furniture on request, and names it "My room" by default', () => {
-    store().createRoom({ ...room, name: '  ' }, { clearFurniture: true })
+  it('names a new room "My room" by default', () => {
+    store().createRoom({ ...room, name: '  ' })
     expect(scene().room.name).toBe('My room')
-    expect(instances()).toEqual([])
-    expect(scene().models.length).toBeGreaterThan(0)
   })
 
   it.each([

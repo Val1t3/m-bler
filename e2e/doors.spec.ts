@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('plan-2d').locator('canvas').first()).toBeVisible()
   // An empty room, so that nothing is in the way.
-  expect(await callLayout(page, 'createRoom', { name: 'Test', length: 400, width: 400, height: 250 }, { clearFurniture: true })).toBeUndefined()
+  expect(await callLayout(page, 'createRoom', { name: 'Test', length: 400, width: 400, height: 250 })).toBeUndefined()
 })
 
 test('previews a door, places it in a wall, then flips its hinges and its side', async ({ page }) => {

@@ -199,7 +199,7 @@ describe('doors', () => {
 
   it('warn about the furniture in their way, unless they open out of the room', () => {
     // Clears the demo furniture, then puts a chair in front of the door.
-    store().createRoom({ name: 'Test', length: 400, width: 300, height: 250 }, { clearFurniture: true })
+    store().createRoom({ name: 'Test', length: 400, width: 300, height: 250 })
     const id = addDoor()
     const chair = store().placeFurniture({ template: 5 }, { x: 90, y: 40 }) ?? ''
     expect(selectIssues(store()).get(chair)).toEqual({ out: false, hit: false, wall: false, door: true })

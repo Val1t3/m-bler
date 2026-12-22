@@ -19,7 +19,7 @@ async function pointIn3d(page: Page, fx: number, fy: number): Promise<{ x: numbe
  * of the room, so the bed is at the center of the 3D view.
  */
 async function placeBedInCenter(page: Page): Promise<string> {
-  expect(await callLayout(page, 'createRoom', { name: 'Test', length: 400, width: 400, height: 250 }, { clearFurniture: true })).toBeUndefined()
+  expect(await callLayout(page, 'createRoom', { name: 'Test', length: 400, width: 400, height: 250 })).toBeUndefined()
   // Placed in the middle of the room by default.
   return (await callLayout(page, 'placeFurniture', { template: 0 })) as string
 }

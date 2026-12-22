@@ -20,6 +20,8 @@ Phase 2 looks at the change as a whole: where the code lives, which way data flo
 - **A-LY-2 (blocker)**: business rules (furniture outlines, SAT collisions, snapping, wall outlines straight and curved, window and door placement, door swing, room stats) are pure functions in `src/domain/geometry/`, tested there, and used by the store or the views. Konva and R3F components only draw the state and turn gestures into store actions. Business logic written inside a canvas component is a finding: it cannot be unit-tested, since canvases don't run in jsdom.
 - **A-LY-3 (major)**: features do not import from each other. `plan2d` and `view3d` share code only through `src/domain/`, `src/store/` or `src/lib/`.
 - **A-LY-4 (minor)**: code goes where the target layout in CLAUDE.md puts it (`features/shell`, `catalog`, `plan2d`, `view3d`, `inspector`, `dialogs`, `keyboard`; `lib/` for generic helpers with no business meaning). A folder outside that layout needs a reason.
+- **A-LY-7 (blocker)**: `server/` holds only what runs in Node next to the Vite dev and preview servers. `src/` never imports from `server/`; `server/` takes from `src/` only the domain and `lib/`. What both sides exchange is a zod schema in `src/domain/`, validated on each side.
+- **A-LY-8 (blocker)**: the relay to Claude (`server/claude-room`) keeps its safeguards: loopback callers and same origin only, JSON of a limited size, one call at a time, no shell, no tool for Claude, no API key or other provider from its environment or the settings files, no photo written to the disk or logged, and a process stopped with its request.
 - **A-LY-5 (major)**: a PR that creates a *(planned)* folder or adds a rule updates the Architecture section of CLAUDE.md in the same PR.
 
 ## Domain model
@@ -52,7 +54,7 @@ Phase 2 looks at the change as a whole: where the code lives, which way data flo
 ## Tooling and build
 
 - **A-TB-1 (blocker)**: the toolchain is bun, Vite 8, TypeScript 7 (tsgo), oxlint, Vitest and Playwright. Introducing npm/yarn/pnpm, ESLint, Jest, Webpack or another tool that duplicates one of these is a finding.
-- **A-TB-2 (major)**: the `@/*` alias stays declared in `tsconfig.json`, `tsconfig.app.json` and `vite.config.ts`, through `paths` only (no `baseUrl`).
+- **A-TB-2 (major)**: the `@/*` alias stays declared in `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json` and `vite.config.ts`, through `paths` only (no `baseUrl`).
 - **A-TB-3 (major)**: a new dependency is weighed against bundle size and the existing stack. Anything heavy that is used by only one view is lazy-loaded with it.
 
 ## Scope and evolvability
