@@ -44,4 +44,11 @@ describe('openingLabel', () => {
     const segment = hostSegment({ outline: rectangleOutline(400, 300), walls: [] }, 'e2')
     expect(segment && openingLabel(opening, segment, 15)).toEqual({ text: '80 cm · sill 90', x: 300, y: 285, rotation: 0 })
   })
+
+  it('goes past the floor that a door sweeps', () => {
+    const door: Opening = { id: 'd', type: 'door', host: 'e0', position: 100, width: 80, height: 204, sill: 0, hinge: 'start', swing: 'right' }
+    const segment = hostSegment({ outline: rectangleOutline(400, 300), walls: [] }, 'e0')
+    expect(segment && openingLabel(door, segment, 15)).toEqual({ text: '80 cm', x: 100, y: 95, rotation: 0 })
+    expect(segment && openingLabel({ ...door, swing: 'left' }, segment, 15).y).toBe(15)
+  })
 })

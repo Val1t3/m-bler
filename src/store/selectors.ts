@@ -2,7 +2,7 @@ import { TEMPLATE_PREVIEWS, type ModelPreview } from '@/domain/catalog'
 import type { FurnitureModel } from '@/domain/furniture-model'
 import { computeIssues, countOverlapping, type Issue } from '@/domain/geometry/collision'
 import type { Polygon } from '@/domain/geometry/math'
-import { hostSegment, openingProblem, type HostSegment, type OpeningProblem } from '@/domain/geometry/openings'
+import { doorClearance, hostSegment, openingProblem, type HostSegment, type OpeningProblem } from '@/domain/geometry/openings'
 import { freeFloorArea } from '@/domain/geometry/stats'
 import { wallQuads } from '@/domain/geometry/walls'
 import type { Instance } from '@/domain/instance'
@@ -66,7 +66,7 @@ export const selectWall =
   (s: SceneState): Wall | undefined =>
     id === undefined ? undefined : s.scene.room.walls.find((w) => w.id === id)
 
-/** A window by id. */
+/** A window or a door by id. */
 export const selectOpening =
   (id: string | undefined) =>
   (s: SceneState): Opening | undefined =>
@@ -81,11 +81,11 @@ const openingProblemsOf = memoizeLast((room: Room) => {
   return problems
 })
 
-/** Problems of the windows, by window id (above the ceiling, overlapping another window). */
+/** Problems of the windows and doors, by id (above the ceiling, overlapping another one). */
 export const selectOpeningProblems = (s: SceneState): ReadonlyMap<string, OpeningProblem> => openingProblemsOf(s.scene.room)
 
 /**
- * Keeps the entries of the last map that did not change: moving one wall or window then
+ * Keeps the entries of the last map that did not change: moving one wall, window or door then
  * leaves alone the shapes built from the others.
  */
 function reuseEntries<V>(isSame: (a: V, b: V) => boolean): (next: Map<string, V>) => Map<string, V> {
@@ -114,7 +114,7 @@ const hostSegmentsOf = memoizeLast((room: Room) => {
   return reuseSegments(segments)
 })
 
-/** The walls that hold windows, by host id; each one is the same object until that wall changes. */
+/** The walls that hold windows or doors, by host id; each one is the same object until that wall changes. */
 export const selectHostSegments = (s: SceneState): ReadonlyMap<string, HostSegment> => hostSegmentsOf(s.scene.room)
 
 const reuseOpenings = reuseEntries<readonly Opening[]>(sameValues)
@@ -127,7 +127,7 @@ const buildableOpeningsOf = memoizeLast((room: Room) => {
   return reuseOpenings(byHost)
 })
 
-/** The windows without problems, by host wall: the ones that are cut out of their wall in 3D. The array of a wall is the same until its windows change. */
+/** The windows and doors without problems, by host wall: the ones that are cut out of their wall in 3D. The array of a wall is the same until they change. */
 export const selectBuildableOpenings = (s: SceneState): ReadonlyMap<string, readonly Opening[]> => buildableOpeningsOf(s.scene.room)
 
 const wallObstaclesOf = memoizeLast((walls: readonly Wall[]): Polygon[] => walls.flatMap(wallQuads))
@@ -143,11 +143,30 @@ export const selectWallOverlaps =
     return wall ? countOverlapping(wallQuads(wall), selectInstances(s), s.scene.models) : 0
   }
 
-const issuesOf = memoizeLast((instances: readonly Instance[], models: readonly FurnitureModel[], room: Room) =>
-  computeIssues({ instances, models, room: roomSize(room), obstacles: wallObstaclesOf(room.walls) }),
+const doorwaysOf = memoizeLast((room: Room): Polygon[] =>
+  room.openings.flatMap((o) => {
+    const clearance = o.type === 'door' ? doorClearance(o, room) : undefined
+    return clearance ? [clearance] : []
+  }),
 )
 
-/** Problems of the furniture in the current layout, by instance id (out of the room, overlapping furniture or a wall). */
+/** The floor that the doors sweep, as convex polygons that the furniture should leave clear. */
+export const selectDoorways = (s: SceneState): Polygon[] => doorwaysOf(s.scene.room)
+
+/** Number of pieces of furniture of the current layout that keep a door from opening; 0 for a window. */
+export const selectDoorBlockers =
+  (id: string) =>
+  (s: SceneState): number => {
+    const door = selectOpening(id)(s)
+    const clearance = door?.type === 'door' ? doorClearance(door, s.scene.room) : undefined
+    return clearance ? countOverlapping([clearance], selectInstances(s), s.scene.models) : 0
+  }
+
+const issuesOf = memoizeLast((instances: readonly Instance[], models: readonly FurnitureModel[], room: Room) =>
+  computeIssues({ instances, models, room: roomSize(room), obstacles: wallObstaclesOf(room.walls), doorways: doorwaysOf(room) }),
+)
+
+/** Problems of the furniture in the current layout, by instance id (out of the room, overlapping furniture or a wall, in the way of a door). */
 export const selectIssues = (s: SceneState): ReadonlyMap<string, Issue> =>
   issuesOf(selectInstances(s), s.scene.models, s.scene.room)
 

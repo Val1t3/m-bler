@@ -4,3 +4,6 @@ export const DESTRUCTIVE_ACTION_CLASS = `${ACTION_CLASS} text-danger hover:text-
 
 /** What is wrong with the selected item. */
 export const WARNING_CLASS = 'my-1.5 rounded-[14px] bg-destructive/15 px-3 py-2 text-sm font-extrabold text-danger'
+
+/** An explanation under some fields. */
+export const NOTE_CLASS = 'm-0 text-[13px] text-muted-foreground'

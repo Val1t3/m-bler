@@ -117,7 +117,7 @@ describe('selectors', () => {
   it('reports the furniture that overlaps an interior wall', () => {
     const wall: Wall = { id: 'w2', type: 'half', a: [300, 100], b: [300, 190], thickness: 10, height: 110, bulge: 0 }
     const walled = { scene: { ...scene, room: { ...scene.room, walls: [...scene.room.walls, wall] } } }
-    expect(selectIssues(walled).get('c')).toEqual({ out: false, hit: false, wall: true })
+    expect(selectIssues(walled).get('c')).toEqual({ out: false, hit: false, wall: true, door: false })
     expect(selectWallOverlaps('w2')(walled)).toBe(1)
     expect(selectWallOverlaps('w')(walled)).toBe(0)
     expect(selectWallOverlaps('missing')(walled)).toBe(0)

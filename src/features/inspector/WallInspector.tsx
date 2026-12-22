@@ -8,7 +8,7 @@ import { useLayoutStore } from '@/store/layout-store'
 import { selectRoom, selectWall, selectWallOverlaps } from '@/store/selectors'
 import { useUiStore } from '@/store/ui-store'
 import { Field } from './Field'
-import { ACTION_CLASS, DESTRUCTIVE_ACTION_CLASS, WARNING_CLASS } from './inspector-styles'
+import { ACTION_CLASS, DESTRUCTIVE_ACTION_CLASS, NOTE_CLASS, WARNING_CLASS } from './inspector-styles'
 import { InspectorMessage } from './InspectorMessage'
 import { SelectField } from './SelectField'
 
@@ -20,8 +20,6 @@ const NOTES = {
   curved:
     'Bulge: distance from the straight line between the ends to the top of the arc. A negative one curves to the other side. You can also pull the middle handle on the plan.',
 } as const
-
-const noteClass = 'm-0 text-[13px] text-muted-foreground'
 
 /** The inspector of the selected interior wall: quick actions, type, dimensions and ends. */
 export function WallInspector({ wallId }: { wallId: string }) {
@@ -107,7 +105,7 @@ export function WallInspector({ wallId }: { wallId: string }) {
             <Field label="Bulge (cm)" type="number" step={1} value={round1(effectiveBulge(wall))} onCommit={(t) => edit({ bulge: parseNumberInput(t) })} />
           )}
         </div>
-        <p className={noteClass}>{NOTES[wall.type]}</p>
+        <p className={NOTE_CLASS}>{NOTES[wall.type]}</p>
       </div>
 
       <h3 className="mt-5 mb-2 text-base">Ends (cm)</h3>

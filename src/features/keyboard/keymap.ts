@@ -34,7 +34,7 @@ const ROTATIONS: Record<string, number> = { ',': -15, ';': 15 }
 
 /**
  * The shortcuts of the plan, as a pure function: Ctrl (or ⌘) + Z / Shift + Z / Y to undo and
- * redo, Escape, and for the selected furniture, wall or window: arrows to nudge (a grid square with
+ * redo, Escape, and for the selected furniture, wall, window or door: arrows to nudge (a grid square with
  * Shift), Ctrl + D to duplicate, Delete to remove; for furniture, `,` `;` R to rotate by 15°
  * (Shift + R: 90°).
  * Undefined when the key does nothing, so the browser keeps its default behavior.

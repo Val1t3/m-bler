@@ -10,7 +10,7 @@ import { createOpening, fitOpening, freePositionBeside, hostLength, resizeOpenin
 import { bulgeInRoom, drawWall, fitWallInRoom, isWallInRoom, moveWallTo, roomiestBulge, wallLength, withWallLength, withWallType } from '@/domain/geometry/walls'
 import { parseScene, parseSceneJson } from '@/domain/import'
 import { PlacementDraftSchema, type Instance } from '@/domain/instance'
-import { MIN_OPENING_WIDTH, OpeningDraftSchema, type Opening } from '@/domain/opening'
+import { MIN_OPENING_WIDTH, OpeningDraftSchema, type Opening, type OpeningType } from '@/domain/opening'
 import { RoomDraftSchema, rectangleOutline, roomSize, type Room } from '@/domain/room'
 import { currentLayoutOf, type Scene } from '@/domain/scene'
 import { WALL_LENGTH_MESSAGE, WALL_LIMITS, WallDraftSchema, type Wall, type WallType } from '@/domain/wall'
@@ -71,7 +71,7 @@ export interface LayoutState {
 
   /** Replaces the room with a new empty one, optionally removing all the furniture. Returns an error message if the input is invalid. */
   createRoom: (input: unknown, options?: { clearFurniture?: boolean }) => string | undefined
-  /** Changes the room's name or dimensions; interior walls and windows are moved back inside it. Returns an error message if the input is invalid. */
+  /** Changes the room's name or dimensions; interior walls, windows and doors are moved back inside it. Returns an error message if the input is invalid. */
   updateRoom: (input: unknown) => string | undefined
   /** Builds an interior wall from `a` to `b` (cm), kept inside the room. Returns its id, or undefined if it is too short or too long. */
   addWall: (type: WallType, a: Point, b: Point) => string | undefined
@@ -80,31 +80,31 @@ export interface LayoutState {
   /**
    * Edits a wall; fields absent from `input` keep their value, and a new type brings its default
    * height and bulge. A wall cannot leave the room: an arc is flattened if the ends bring it out,
-   * and a wall that gets thicker or changes type is moved back inside. The windows of a wall that gets shorter are moved back inside it.
+   * and a wall that gets thicker or changes type is moved back inside. The windows and doors of a wall that gets shorter are moved back inside it.
    * Returns an error message if the input is invalid.
    */
   updateWall: (id: string, input: unknown) => string | undefined
   /** Curves a curved wall to its other side, moving it if the arc would leave the room. */
   flipWall: (id: string) => void
-  /** Copies a wall next to the original, without its windows. Returns the copy's id, or undefined if the wall fills the room. */
+  /** Copies a wall next to the original, without its windows and doors. Returns the copy's id, or undefined if the wall fills the room. */
   duplicateWall: (id: string) => string | undefined
-  /** Removes a wall with its windows. */
+  /** Removes a wall with its windows and doors. */
   deleteWall: (id: string) => void
   /**
-   * Sets a window in a wall (a side of the room or an interior full wall), centered `position` cm from
-   * its start, snapped to `grid` if given. Returns its id, or undefined if there is no such wall or it is too short.
+   * Sets a window, or a door, in a wall (a side of the room or an interior full wall), centered `position`
+   * cm from its start, snapped to `grid` if given. Returns its id, or undefined if there is no such wall or it is too short.
    */
-  addOpening: (host: string, position: number, options?: { grid?: number }) => string | undefined
-  /** Slides a window along its wall, its center aiming at `position` (cm from the start of the wall), snapped to `grid` if given. */
+  addOpening: (host: string, position: number, options?: { type?: OpeningType; grid?: number }) => string | undefined
+  /** Slides a window or a door along its wall, its center aiming at `position` (cm from the start of the wall), snapped to `grid` if given. */
   moveOpening: (id: string, position: number, options?: { grid?: number }) => void
-  /** Drags one end of a window to `at` (cm from the start of the wall), snapped to `grid` if given; the other end stays. */
+  /** Drags one end of a window or a door to `at` (cm from the start of the wall), snapped to `grid` if given; the other end stays. */
   resizeOpening: (id: string, end: OpeningEnd, at: number, options?: { grid?: number }) => void
   /**
-   * Edits a window; fields absent from `input` keep their value. A window made wider is moved back
-   * inside its wall. Returns an error message if the input is invalid.
+   * Edits a window or a door; fields absent from `input` keep their value, and those of the other
+   * type are ignored. One made wider is moved back inside its wall. Returns an error message if the input is invalid.
    */
   updateOpening: (id: string, input: unknown) => string | undefined
-  /** Copies a window beside the original. Returns the copy's id, or undefined if the wall has no free space for it. */
+  /** Copies a window or a door beside the original. Returns the copy's id, or undefined if the wall has no free space for it. */
   duplicateOpening: (id: string) => string | undefined
   deleteOpening: (id: string) => void
   /** Replaces the scene with an imported one (JSON text or parsed data). Returns an error message if it cannot be read. */
@@ -174,6 +174,14 @@ const sameWall = (a: Wall, b: Wall): boolean =>
 
 const findOpening = (scene: Scene, id: string): Opening | undefined => scene.room.openings.find((o) => o.id === id)
 
+/** True if two versions of a window or a door hold the same values. */
+const sameOpening = (a: Opening, b: Opening): boolean =>
+  a.position === b.position &&
+  a.width === b.width &&
+  a.height === b.height &&
+  a.sill === b.sill &&
+  (a.type !== 'door' || b.type !== 'door' || (a.hinge === b.hinge && a.swing === b.swing))
+
 /** The inspector shows lengths rounded to a millimeter: a typed one may be off by this much, in cm. */
 const DISPLAY_ROUNDING = 0.05
 
@@ -226,26 +234,25 @@ export const useLayoutStore = create<LayoutState>()(
         commit(withInstances(scene, (instances) => instances.map((i) => (i.id === id ? updated : i))))
       }
 
-      /** Replaces a wall by its new version, if it changed, and keeps its windows inside it. */
+      /** Replaces a wall by its new version, if it changed, and keeps its windows and doors inside it. */
       const commitWall = (previous: Wall, wall: Wall): void => {
         if (sameWall(previous, wall)) return
         const { scene, gestureStart } = get()
-        // During a drag, the windows are fitted from where they were when it began: a wall made
+        // During a drag, the openings are fitted from where they were when it began: a wall made
         // shorter then longer again in one gesture gives them their size back.
         const initial = new Map(gestureStart?.room.openings.map((o) => [o.id, o]))
         const openings = scene.room.openings.map((o) => (o.host === wall.id ? fitOpening(initial.get(o.id) ?? o, wallLength(wall)) : o))
         commit({ ...scene, room: { ...scene.room, openings, walls: scene.room.walls.map((w) => (w === previous ? wall : w)) } })
       }
 
-      /** Applies `update` to a window, given the length of its wall, if it exists and `update` changes it. */
+      /** Applies `update` to a window or a door, given the length of its wall, if it exists and `update` changes it. */
       const changeOpening = (id: string, update: (opening: Opening, length: number) => Opening): void => {
         const { scene } = get()
         const opening = findOpening(scene, id)
         const length = opening && hostLength(scene.room, opening.host)
         if (!opening || length === undefined) return
         const next = update(opening, length)
-        const { position, width, height, sill } = next
-        if (position === opening.position && width === opening.width && height === opening.height && sill === opening.sill) return
+        if (sameOpening(opening, next)) return
         commit({ ...scene, room: { ...scene.room, openings: scene.room.openings.map((o) => (o === opening ? next : o)) } })
       }
 
@@ -394,7 +401,7 @@ export const useLayoutStore = create<LayoutState>()(
           }
           const outline = rectangleOutline(length, width)
           const walls = scene.room.walls.map((w) => fitWallInRoom(w, { length, width }))
-          // A shorter side or interior wall would leave its windows hanging outside it.
+          // A shorter side or interior wall would leave its openings hanging outside it.
           const openings = scene.room.openings.map((o) => {
             const hostSize = hostLength({ outline, walls }, o.host)
             return hostSize === undefined ? o : fitOpening(o, hostSize)
@@ -427,8 +434,8 @@ export const useLayoutStore = create<LayoutState>()(
           const wall = findWall(scene, id)
           if (!wall) return 'This wall no longer exists.'
           const { type = wall.type, a = wall.a, b = wall.b, length, bulge, ...rest } = parsed.data
-          const hasWindows = room.openings.some((o) => o.host === id)
-          if (type !== 'full' && hasWindows) return 'Remove the windows of this wall first: only full walls can hold them.'
+          const hasOpenings = room.openings.some((o) => o.host === id)
+          if (type !== 'full' && hasOpenings) return 'Remove the windows and doors of this wall first: only full walls can hold them.'
 
           const ends = { ...wall, a: [round1(a[0]), round1(a[1])], b: [round1(b[0]), round1(b[1])] } satisfies Wall
           const sized = length === undefined ? ends : withWallLength(ends, length)
@@ -437,13 +444,13 @@ export const useLayoutStore = create<LayoutState>()(
           if (newLength !== wallLength(wall)) {
             // `length` was checked by the draft; rounding the end can take it a hair out of the limits.
             if (length === undefined && !isWallLength(newLength)) return WALL_LENGTH_MESSAGE
-            if (hasWindows && newLength < MIN_OPENING_WIDTH) return `A wall with windows must be at least ${MIN_OPENING_WIDTH} cm long.`
+            if (hasOpenings && newLength < MIN_OPENING_WIDTH) return `A wall with windows or doors must be at least ${MIN_OPENING_WIDTH} cm long.`
           }
 
           const typed = { ...withWallType(sized, type, room.height), ...rest }
           const limit = Math.round(newLength)
           if (bulge !== undefined && Math.abs(bulge) > Math.max(limit, newLength)) return `The bulge must be between -${limit} and ${limit} cm.`
-          // Like the windows (see commitWall), a curve flattened by a shorter wall comes back within the same drag.
+          // Like the openings (see commitWall), a curve flattened by a shorter wall comes back within the same drag.
           const before = gestureStart ? findWall(gestureStart, id) : undefined
           const kept = before?.type === 'curved' ? before.bulge : typed.bulge
           const edited = { ...typed, bulge: type === 'curved' ? round1(clamp(bulge ?? kept, -newLength, newLength)) : 0 }
@@ -491,9 +498,9 @@ export const useLayoutStore = create<LayoutState>()(
           commit({ ...scene, room: { ...scene.room, walls, openings } })
         },
 
-        addOpening: (host, position, { grid } = {}) => {
+        addOpening: (host, position, options) => {
           const { scene } = get()
-          const opening = Number.isFinite(position) ? createOpening(scene.room, host, position, grid) : undefined
+          const opening = Number.isFinite(position) ? createOpening(scene.room, host, position, options) : undefined
           if (!opening) return undefined
           commit({ ...scene, room: { ...scene.room, openings: [...scene.room.openings, opening] } })
           return opening.id
@@ -513,19 +520,22 @@ export const useLayoutStore = create<LayoutState>()(
           const { scene } = get()
           const opening = findOpening(scene, id)
           const length = opening && hostLength(scene.room, opening.host)
-          if (!opening || length === undefined) return 'This window no longer exists.'
-          const { position, width, height, sill } = draft.data
-          if (width !== undefined && width > length + DISPLAY_ROUNDING) return `The window cannot be wider than its wall (${round1(length)} cm).`
+          if (!opening || length === undefined) return 'This opening no longer exists.'
+          const { position, width, height, sill, hinge, swing } = draft.data
+          if (width !== undefined && width > length + DISPLAY_ROUNDING) return `The ${opening.type} cannot be wider than its wall (${round1(length)} cm).`
+          const own =
+            opening.type === 'door'
+              ? { ...opening, hinge: hinge ?? opening.hinge, swing: swing ?? opening.swing }
+              : { ...opening, sill: sill === undefined ? opening.sill : round1(sill) }
           const edited = {
-            ...opening,
+            ...own,
             position: position === undefined ? opening.position : roundCenter(position),
             width: width === undefined ? opening.width : round1(width),
             height: height === undefined ? opening.height : round1(height),
-            sill: sill === undefined ? opening.sill : round1(sill),
           }
           const half = edited.width / 2
           if (position !== undefined && (position < half - DISPLAY_ROUNDING || position > length - half + DISPLAY_ROUNDING)) {
-            return `The center must be between ${round1(half)} and ${round1(length - half)} cm, so that the window stays in its wall.`
+            return `The center must be between ${round1(half)} and ${round1(length - half)} cm, so that the ${opening.type} stays in its wall.`
           }
           changeOpening(id, () => fitOpening(edited, length))
           return undefined

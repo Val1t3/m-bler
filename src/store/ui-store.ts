@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { CATEGORY_IDS, type Category } from '@/domain/furniture-model'
+import type { OpeningType } from '@/domain/opening'
 import type { WallType } from '@/domain/wall'
 import { useLayoutStore, type PlacementSource } from './layout-store'
 import { selectionExists } from './selectors'
@@ -9,8 +10,8 @@ import { selectionExists } from './selectors'
 /** localStorage key of the saved interface preferences (grid size, collapsed panels). */
 export const UI_STORAGE_KEY = 'mobler-ui-v1'
 
-/** Plan tools: select and move, draw a full / half / curved wall, place a window. */
-export const TOOLS = ['select', 'wall', 'half-wall', 'curved-wall', 'window'] as const
+/** Plan tools: select and move, draw a full / half / curved wall, place a window or a door. */
+export const TOOLS = ['select', 'wall', 'half-wall', 'curved-wall', 'window', 'door'] as const
 export type Tool = (typeof TOOLS)[number]
 
 /** The type of wall each drawing tool builds; the other tools draw no wall. */
@@ -19,6 +20,9 @@ export const WALL_TOOL_TYPES: Readonly<Partial<Record<Tool, WallType>>> = {
   'half-wall': 'half',
   'curved-wall': 'curved',
 }
+
+/** What each placement tool sets in a wall; the other tools place nothing. */
+export const OPENING_TOOL_TYPES: Readonly<Partial<Record<Tool, OpeningType>>> = { window: 'window', door: 'door' }
 
 /** The 2D plan alone, the plan and the 3D view side by side, or the 3D view alone. */
 export const VIEW_MODES = ['2d', 'both', '3d'] as const
@@ -44,7 +48,7 @@ export type CatalogTab = (typeof CATALOG_TABS)[number]
 export const PANELS = ['inspector', 'catalog'] as const
 export type Panel = (typeof PANELS)[number]
 
-/** What is selected on the plan: a piece of furniture (instance id), an interior wall or a window. */
+/** What is selected on the plan: a piece of furniture (instance id), an interior wall, or a window or door (`opening`). */
 export interface Selection {
   kind: 'furniture' | 'wall' | 'opening'
   id: string

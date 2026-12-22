@@ -215,6 +215,21 @@ describe('parseScene repairs the room outline and the windows', () => {
     ])
   })
 
+  it('keeps a door, repairs its fields, and reads an opening without a type as a window', () => {
+    const { room } = parse(
+      input(rectangleOutline(400, 300), [
+        { id: 'd1', type: 'door', host: 'e0', position: 100, width: 90, height: 210, sill: 0, hinge: 'end', swing: 'left' },
+        { id: 'd2', type: 'door', host: 'e1', position: 100, sill: 50, hinge: 'top', swing: 3 },
+        { id: 'o1', host: 'e2', position: 100 },
+      ]),
+    )
+    expect(room.openings).toEqual([
+      { id: 'd1', type: 'door', host: 'e0', position: 100, width: 90, height: 210, sill: 0, hinge: 'end', swing: 'left' },
+      { id: 'd2', type: 'door', host: 'e1', position: 100, width: 83, height: 204, sill: 0, hinge: 'start', swing: 'right' },
+      { id: 'o1', type: 'window', host: 'e2', position: 100, width: 100, height: 120, sill: 90 },
+    ])
+  })
+
   it('drops a window on a wall shorter than the narrowest window', () => {
     expect(parse(input(rectangleOutline(400, 300), [{ id: 'o1', host: 'w1', position: 5 }])).room.openings).toEqual([])
   })

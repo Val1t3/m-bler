@@ -20,7 +20,7 @@ interface OpeningOverlayProps {
   colors: PlanColors
 }
 
-/** The dimensions of the selected window or of the one about to be placed, and the handles at its ends. */
+/** The dimensions of the selected window or door, or of the one about to be placed, and the handles at its ends. */
 export function OpeningOverlay({ opening, segment, handles, scale, fontSize, colors }: OpeningOverlayProps) {
   const ends = openingEnds(opening, segment)
   return (

@@ -3,7 +3,7 @@ import { corners } from '@/domain/geometry/furniture'
 import type { FurnitureModel } from '@/domain/furniture-model'
 import { OUTER_WALL_THICKNESS, rectangleOutline } from '@/domain/room'
 import type { Wall } from '@/domain/wall'
-import { CAMERA_FOV, CAMERA_LIMITS, fitCamera, furnitureGeometry, hidesRoom, interiorWallGeometry, outerWallGeometry, outerWalls, paneGeometry, toScene, toSceneRotation } from './geometry'
+import { CAMERA_FOV, CAMERA_LIMITS, fitCamera, furnitureGeometry, hidesRoom, interiorWallGeometry, outerWallGeometry, outerWalls, panelGeometry, toScene, toSceneRotation } from './geometry'
 
 type Shape = Pick<FurnitureModel, 'size' | 'shape' | 'seatDepth' | 'returnSide'>
 
@@ -170,7 +170,7 @@ describe('interiorWallGeometry', () => {
   })
 })
 
-describe('windows', () => {
+describe('windows and doors', () => {
   const size = { width: 100, height: 120, sill: 90 }
   /** Volume in m³ of the hole of such a window in a wall `thickness` cm thick: 5 mm of wall are left all around it. */
   const holeVolume = (thickness: number) => (0.99 * 1.19 * thickness) / 100
@@ -199,6 +199,13 @@ describe('windows', () => {
 
   it('have a pane that fills the hole, in the middle of the wall', () => {
     const { a, b } = right
-    expect(bounds(paneGeometry({ ...size, position: 100 }, { a, b, faces: [-12, 0] }))).toEqual({ x: [505, 507], y: [90.5, 209.5], z: [50.5, 149.5] })
+    expect(bounds(panelGeometry({ type: 'window', ...size, position: 100 }, { a, b, faces: [-12, 0] }))).toEqual({ x: [505, 507], y: [90.5, 209.5], z: [50.5, 149.5] })
+  })
+
+  it('leave a hole down to the floor for a door, filled by a thicker leaf', () => {
+    const { a, b } = right
+    const door = { type: 'door', position: 100, width: 80, height: 204, sill: 0 } as const
+    expect(volume(outerWallGeometry(right, 250, [door]))).toBeCloseTo((4 * 2.5 - 0.79 * 2.03) * (OUTER_WALL_THICKNESS / 100))
+    expect(bounds(panelGeometry(door, { a, b, faces: [-12, 0] }))).toEqual({ x: [504, 508], y: [0.5, 203.5], z: [60.5, 139.5] })
   })
 })
