@@ -116,19 +116,21 @@ src/
     selectors.ts      derived data: current layout, conflicts, counters (memoized)
   features/
     shell/            AppShell (page grid), AppHeader (room name, New room, undo/redo, export), StatusBar (counters,
-                      flash message), view and tool switches
+                      flash message), ViewModeSwitch (2D / both / 3D), ViewErrorBoundary; tool switch (planned)
     catalog/          CatalogTray (tabs, search, category filter, ×N badges, fold), FurnitureThumbnail,
                       catalog-entries.ts (pure list and filter), useCatalogDrag (drag a thumbnail onto the plan)
     plan2d/           Konva plan: viewport.ts (pure world ↔ screen math, fit, zoom, pan) + useViewport,
                       RoomLayer and GridPattern, FurnitureShape (rotation handle), DropGhost, ClearanceLines,
                       usePlanInteractions (select, move, rotate, pan), MiniToolbar, GridSizeSelect
-    view3d/           R3F scene, lazy-loaded; pure three.js geometry builders in geometry.ts
+    view3d/           R3F scene, lazy-loaded: geometry.ts (pure: plan → 3D coordinates, furniture and wall geometry, cut walls,
+                      default camera), CameraRig (orbit, pan, zoom, fit), Room3D (parquet, outer walls), Furniture3D,
+                      Lights; interior walls and windows (planned)
     inspector/        InspectorPanel (foldable): RoomInspector, FurnitureInspector; Field / SelectField commit on the
                       native change event (Enter, blur), one undo step per edit; wall and window inspectors (planned)
     dialogs/          AppDialogs renders the dialog requested in ui-store: RoomDialog, FurnitureDialog (new, from a
                       template, edit, delete), ExportImportDialog, ConfirmDialog
     keyboard/         keymap.ts (pure: key press → command) + useKeyboardShortcuts (runs it on the stores)
-  lib/                cn, ids, number formatting, color validation
+  lib/                cn, ids, number formatting, color validation, useThemeColors (theme tokens for the canvases)
   components/ui/      shadcn components (do not edit by hand, not linted)
 ```
 
@@ -152,7 +154,8 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - The inspector shows the store's values and keeps what the user types as a local draft until it is committed; the store action validates it and returns the message shown under the fields. A refused value puts the stored one back.
 - The plan's Konva stage carries the viewport transform (scale and offset), so every shape is drawn in world centimeters; only `plan2d/viewport.ts` converts to screen pixels. Gestures go through `usePlanInteractions`, with one undo step per drag (`beginGesture` on the first move). Keyboard shortcuts go through the pure keymap in `features/keyboard/keymap.ts`, never through `keydown` listeners in components.
 - `src/features/view3d/` is loaded with `React.lazy` in `App.tsx` to keep three.js out of the initial bundle. Keep this split.
-- Theme: the peach / cream / teal palette is defined once in `src/index.css` as `light-dark()` tokens, mapped onto the shadcn variables plus app tokens (`--warm`, `--warn`, `--wall`, `--floor`, `--plan`, `--grid`; `--furniture-*` and `--conflict-outline` stay the same in both schemes, since they sit over the color the user picked). Konva cannot read CSS variables: read them with `getComputedStyle` in a hook. Fonts: Nunito (text) and Fredoka (headings, `font-display`), from `@fontsource`.
+- The 3D view draws on demand (`frameloop="demand"`): a frame is rendered when the scene, the camera or a prop changes, so anything that changes three.js objects outside React props must call `invalidate()`. An outer wall that stands between the camera and the room is cut down to a low wall (`hidesRoom`), as in build mode. Geometries and textures built with `useMemo` are freed with `useDisposable`.
+- Theme: the peach / cream / teal palette is defined once in `src/index.css` as `light-dark()` tokens, mapped onto the shadcn variables plus app tokens (`--warm`, `--warn`, `--wall`, `--floor`, `--plan`, `--grid`; `--furniture-*` and `--conflict-outline` stay the same in both schemes, since they sit over the color the user picked). Konva and three.js cannot read CSS variables: read them with `useThemeColors` (`lib/theme-colors.ts`), through `usePlanColors` in 2D and `useSceneColors` in 3D. The materials and lights of the 3D view (`--view3d-*`, `--parquet-*`, `--light-*`) are the same in both schemes, except its backdrop. Fonts: Nunito (text) and Fredoka (headings, `font-display`), from `@fontsource`.
 
 ### Units and coordinate systems
 
@@ -167,5 +170,6 @@ A `Scene` holds a `room` (name, rectangular `outline`, ceiling `height`, interio
 - Domain and store: Vitest, aiming for near-full coverage. DOM components (shell, catalog, inspector, dialogs): React Testing Library.
 - **Konva and WebGL do not work in jsdom**: in unit tests, mock `Plan2D` and `View3D` with `vi.mock` (see `src/App.test.tsx`). Canvas rendering and gestures are verified only with Playwright (`e2e/`).
 - In development, `src/main.tsx` exposes the stores on `window.__MBLER__` (`src/test-hooks.ts`). E2E tests read the state with `e2e/helpers/store.ts` and locate Konva nodes with `e2e/helpers/konva.ts` (through `window.Konva.stages`). Give Konva nodes an `id` or `name` (`furniture:<id>`, `handle:rotate`…) so tests can find them.
+- The 3D view has no test hook: an e2e test puts a piece in the middle of the room, which the default camera shows at the center of the view, then clicks there (see `e2e/view3d.spec.ts`).
 - To reset the store between tests: `useLayoutStore.setState(initial, true)`, with `initial` captured before the tests.
 - Keep this Architecture section up to date when a phase adds a folder or a rule.

@@ -83,6 +83,16 @@
     --sky-2: light-dark(#f8cfd0, #1e2a3a);
     --view3d-top: light-dark(#ffd8bf, #3b2a41);
     --view3d-bottom: light-dark(#fff6ec, #1d1820);
+    /* materials and lights of the 3D view: the room looks the same in both schemes, only its backdrop changes */
+    --view3d-wall: #f7e6d8;
+    --view3d-edge: #4a2e22;
+    --view3d-selected: #23877d;
+    --parquet-joint: #b8925f;
+    --parquet-light: #dcc49e;
+    --parquet-dark: #cba877;
+    --light-sky: #fff3e4;
+    --light-ground: #b08a6a;
+    --light-sun: #ffe2c2;
     /* furniture on the plan: drawn over the color the user picked, so the same in both schemes */
     --furniture-outline: #4a2e2270;
     --furniture-front: #00000099;

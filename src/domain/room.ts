@@ -8,6 +8,9 @@ export const ROOM_LIMITS = {
   height: { min: 150, max: 600 },
 } as const
 
+/** Thickness of the outer walls around the floor, in cm: drawn outside the room outline, on the plan and in 3D. */
+export const OUTER_WALL_THICKNESS = 12
+
 const sideInRange = (v: number) => v >= ROOM_LIMITS.side.min && v <= ROOM_LIMITS.side.max
 
 /**

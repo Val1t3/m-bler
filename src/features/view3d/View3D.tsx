@@ -1,36 +1,72 @@
-import { OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
+import { useMemo, useState } from 'react'
+import { roomSize } from '@/domain/room'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectInstances, selectModels } from '@/store/selectors'
+import { selectInstances, selectIssues, selectModels, selectRoom } from '@/store/selectors'
+import { useUiStore } from '@/store/ui-store'
+import { CameraRig } from './CameraRig'
+import { Furniture3D } from './Furniture3D'
+import { CAMERA_FOV } from './geometry'
+import { Lights } from './Lights'
+import { Room3D } from './Room3D'
+import { useSceneColors } from './useSceneColors'
+import { isWebglAvailable } from './webgl'
 
-/** 1 three.js unit = 1 meter; the store uses centimeters. */
-const CM = 0.01
-const DEG_TO_RAD = Math.PI / 180
+/** A click beside the furniture clears the selection, unless it comes from a pan (Shift, right button). */
+function onPointerMissed(e: MouseEvent) {
+  if (e.type === 'click' && !e.shiftKey) useUiStore.getState().select(null)
+}
 
+/** The room in 3D, drawn with three.js in meters from the same scene as the plan. */
 export function View3D() {
+  const room = useLayoutStore(selectRoom)
   const instances = useLayoutStore(selectInstances)
   const models = useLayoutStore(selectModels)
+  const issues = useLayoutStore(selectIssues)
+  const selectedId = useUiStore((s) => (s.selection?.kind === 'furniture' ? s.selection.id : undefined))
+  const fitRequest = useUiStore((s) => s.fitRequest)
+  const colors = useSceneColors()
+  const [available] = useState(isWebglAvailable)
+
+  const { length, width } = roomSize(room)
+  const modelsById = useMemo(() => new Map(models.map((m) => [m.id, m])), [models])
+
+  if (!available) return <p className="p-4">The 3D view needs WebGL, which is not available in this browser.</p>
 
   return (
-    <div data-testid="view-3d" className="h-[600px] w-[800px]">
-      <Canvas camera={{ position: [5, 5, 5], fov: 50 }}>
-        <ambientLight intensity={0.6} />
-        <directionalLight position={[5, 10, 5]} />
-        <gridHelper args={[10, 10]} />
-        {instances.map((i) => {
-          const model = models.find((m) => m.id === i.modelId)
-          if (!model) return null
-          const [w, d, h] = model.size
-          // The plan's y becomes z, and a clockwise turn on the plan is a negative turn around Y.
-          return (
-            <mesh key={i.id} position={[i.x * CM, (h / 2) * CM, i.y * CM]} rotation={[0, -i.rotation * DEG_TO_RAD, 0]}>
-              <boxGeometry args={[w * CM, h * CM, d * CM]} />
-              <meshStandardMaterial color={model.color} />
-            </mesh>
-          )
+    <div data-testid="view-3d" className="absolute inset-0">
+      {/* Nothing moves by itself: a frame is drawn only when the scene or the camera changes. */}
+      <Canvas
+        role="img"
+        aria-label="3D view of the room"
+        className="touch-none select-none"
+        frameloop="demand"
+        flat
+        shadows="percentage"
+        dpr={[1, 2]}
+        camera={{ fov: CAMERA_FOV, near: 0.05, far: 300 }}
+        onPointerMissed={onPointerMissed}
+      >
+        <CameraRig length={length} width={width} height={room.height} fitRequest={fitRequest} />
+        <Lights room={{ length, width, height: room.height }} colors={colors} />
+        <Room3D room={room} colors={colors} />
+        {instances.map((instance) => {
+          const model = modelsById.get(instance.modelId)
+          return model ? (
+            <Furniture3D
+              key={instance.id}
+              instance={instance}
+              model={model}
+              selected={instance.id === selectedId}
+              conflict={issues.has(instance.id)}
+              colors={colors}
+            />
+          ) : null
         })}
-        <OrbitControls />
       </Canvas>
+      <p className="pointer-events-none absolute bottom-2.5 left-3 rounded-full bg-card/90 px-3 py-1 text-[13px] text-muted-foreground shadow-panel">
+        3D view · drag: turn · Shift or right-click: pan · wheel: zoom
+      </p>
     </div>
   )
 }
