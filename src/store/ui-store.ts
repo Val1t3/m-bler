@@ -85,7 +85,7 @@ interface UiState {
   collapsedPanels: Readonly<Record<Panel, boolean>>
   /** The catalog drag in progress, if any. */
   catalogDrag: CatalogDrag | null
-  /** Bumped by "Recenter": the plan (and later the 3D view) fit the room again when it changes. */
+  /** Bumped by "Recenter": the plan and the 3D view fit the room again when it changes. */
   fitRequest: number
   dialog: DialogRequest | null
   flash: Flash | null

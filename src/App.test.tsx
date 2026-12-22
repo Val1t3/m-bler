@@ -18,11 +18,18 @@ beforeEach(() => {
 })
 
 describe('App', () => {
-  it('switches between the 2D plan and the 3D view', async () => {
+  it('shows the 2D plan, the 3D view, or both', async () => {
     render(<App />)
     expect(screen.getByTestId('plan-2d')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '3D View' }))
+    expect(screen.queryByTestId('view-3d')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '2D + 3D' }))
     expect(await screen.findByTestId('view-3d')).toBeInTheDocument()
+    expect(screen.getByTestId('plan-2d')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '3D View' }))
+    expect(screen.getByTestId('view-3d')).toBeInTheDocument()
+    expect(screen.queryByTestId('plan-2d')).not.toBeInTheDocument()
+    // The gestures of the plan do not apply to the 3D view.
+    expect(screen.queryByText(/drag the background/)).not.toBeInTheDocument()
   })
 
   it('asks the plan to fit the room again', async () => {

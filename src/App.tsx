@@ -9,14 +9,19 @@ import { Plan2D } from '@/features/plan2d/Plan2D'
 import { AppHeader } from '@/features/shell/AppHeader'
 import { AppShell } from '@/features/shell/AppShell'
 import { StatusBar } from '@/features/shell/StatusBar'
+import { ViewErrorBoundary } from '@/features/shell/ViewErrorBoundary'
+import { ViewModeSwitch } from '@/features/shell/ViewModeSwitch'
+import { cn } from '@/lib/utils'
 import { useUiStore } from '@/store/ui-store'
 
 // three.js is heavy: only load it when the 3D view is opened.
 const View3D = lazy(() => import('@/features/view3d/View3D').then((m) => ({ default: m.View3D })))
 
+/** The rounded frame that a view fills. */
+const VIEW_FRAME = 'relative min-h-0 overflow-hidden rounded-3xl shadow-panel'
+
 function App() {
   const viewMode = useUiStore((s) => s.viewMode)
-  const setViewMode = useUiStore((s) => s.setViewMode)
   const requestFit = useUiStore((s) => s.requestFit)
   const inspectorCollapsed = useUiStore((s) => s.collapsedPanels.inspector)
   useKeyboardShortcuts()
@@ -28,26 +33,37 @@ function App() {
         stage={
           <>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button variant={viewMode === '2d' ? 'default' : 'outline'} onClick={() => setViewMode('2d')}>
-                2D Plan
-              </Button>
-              <Button variant={viewMode === '3d' ? 'default' : 'outline'} onClick={() => setViewMode('3d')}>
-                3D View
-              </Button>
+              <ViewModeSwitch />
               <Button variant="outline" title="Recenter the view" onClick={requestFit}>
                 <Scan aria-hidden="true" />
                 Recenter
               </Button>
-              <small className="basis-full text-center text-[13px] text-muted-foreground">
-                Wheel: zoom · drag the background: pan · Alt: no snapping
-              </small>
+              {viewMode !== '3d' && (
+                <small className="basis-full text-center text-[13px] text-muted-foreground">
+                  {viewMode === 'both' && '2D plan · '}
+                  Wheel: zoom · drag the background: pan · Alt: no snapping
+                </small>
+              )}
             </div>
-            <div className="relative min-h-0 overflow-hidden rounded-3xl bg-plan shadow-panel">
-              {viewMode !== '3d' && <Plan2D />}
+            <div
+              className={cn(
+                'grid min-h-0 gap-2.5 max-[1000px]:h-[72vh]',
+                viewMode === 'both' && 'grid-cols-2 max-[1000px]:grid-cols-1 max-[1000px]:grid-rows-2',
+              )}
+            >
+              {viewMode !== '3d' && (
+                <div className={cn(VIEW_FRAME, 'bg-plan')}>
+                  <Plan2D />
+                </div>
+              )}
               {viewMode !== '2d' && (
-                <Suspense fallback={<p className="p-4">Loading 3D view…</p>}>
-                  <View3D />
-                </Suspense>
+                <div className={cn(VIEW_FRAME, 'bg-linear-to-b from-(--view3d-top) to-(--view3d-bottom)')}>
+                  <ViewErrorBoundary fallback={<p className="p-4">The 3D view could not be loaded. Reload the page to try again.</p>}>
+                    <Suspense fallback={<p className="p-4">Loading 3D view…</p>}>
+                      <View3D />
+                    </Suspense>
+                  </ViewErrorBoundary>
+                </div>
               )}
             </div>
           </>

@@ -45,7 +45,7 @@ Rules the code reviewer checks in **phase 1** (the code as written). Each rule h
 - **C-TE-2 (major)**: unit tests never render Konva or WebGL: `Plan2D` and `View3D` are mocked with `vi.mock`. Canvas behavior is covered by Playwright in `e2e/`.
 - **C-TE-3 (minor)**: tests reset the stores with `useLayoutStore.setState(initial, true)` (same for `ui-store`).
 - **C-TE-6 (major)**: DOM components (shell, catalog, inspector, dialogs) are tested with React Testing Library, querying by role and label rather than by class or test id when possible.
-- **C-TE-7 (major)**: e2e tests read state through `e2e/helpers/store.ts` and find Konva nodes through `e2e/helpers/konva.ts`. New Konva nodes that a test must reach get an `id` or `name` (`furniture:<id>`, `handle:rotate`…). Pixel-coordinate clicks without a helper are fragile: flag them.
+- **C-TE-7 (major)**: e2e tests read state through `e2e/helpers/store.ts` and find Konva nodes through `e2e/helpers/konva.ts`. New Konva nodes that a test must reach get an `id` or `name` (`furniture:<id>`, `handle:rotate`…). Pixel-coordinate clicks without a helper are fragile: flag them. Exception: the 3D view has no test hook, so its tests click at fractions of the view, on a piece placed in the middle of the room (see `e2e/view3d.spec.ts`).
 - **C-TE-4 (minor)**: test names describe behavior in English (`it('moves a piece of furniture')`), not implementation.
 - **C-TE-5 (major)**: a bug fix comes with a test that fails without the fix.
 
