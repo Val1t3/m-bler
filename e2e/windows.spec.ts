@@ -85,6 +85,23 @@ test('slides a window along its wall, then pulls one of its ends, one undo step 
   expect(await pastSteps(page)).toBe(steps + 2)
 })
 
+test('shows a two-way arrow along the wall over the handles of a window, and while pulling them', async ({ page }) => {
+  const plan = page.getByRole('img', { name: 'Plan of the room seen from above' })
+  for (const [host, x, y, cursor] of [['e0', 200, -6, 'ew-resize'], ['e1', 406, 200, 'ns-resize']] as const) {
+    const id = (await callLayout(page, 'addOpening', host, 200)) as string
+    await drawn(page, `#opening:${id}`)
+    await clickWorld(page, x, y)
+    await drawn(page, '.handle:opening-end')
+    const handle = await konvaCenter(page, '.handle:opening-end')
+    await page.mouse.move(handle.x, handle.y)
+    await expect(plan).toHaveCSS('cursor', cursor)
+    await page.mouse.down()
+    await page.mouse.move(handle.x + 20, handle.y + 20, { steps: 4 })
+    await expect(plan).toHaveCSS('cursor', cursor)
+    await page.mouse.up()
+  }
+})
+
 test('draws overlapping windows in red, and duplicates and deletes from the toolbar', async ({ page }) => {
   const id = (await callLayout(page, 'addOpening', 'e0', 100)) as string
   await drawn(page, `#opening:${id}`)

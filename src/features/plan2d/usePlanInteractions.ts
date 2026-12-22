@@ -8,10 +8,10 @@ import type { Opening } from '@/domain/opening'
 import { roomSize } from '@/domain/room'
 import type { Wall, WallType } from '@/domain/wall'
 import { useLayoutStore } from '@/store/layout-store'
-import { selectInstance, selectOpening, selectPlacementPreview, selectWall } from '@/store/selectors'
+import { selectHostSegments, selectInstance, selectOpening, selectPlacementPreview, selectWall } from '@/store/selectors'
 import { useUiStore, WALL_TOOL_TYPES, type Tool } from '@/store/ui-store'
 import { FURNITURE_ID_PREFIX, ROTATE_HANDLE } from './FurnitureShape'
-import { OPENING_HANDLE_NAMES } from './opening-handles'
+import { OPENING_HANDLE_NAMES, resizeCursor } from './opening-handles'
 import { OPENING_ID_PREFIX } from './OpeningShape'
 import type { Viewport } from './useViewport'
 import { panView, type View } from './viewport'
@@ -100,7 +100,8 @@ function hitOf(target: Node): Hit {
 
 type Hover = NonNullable<Hit>['kind'] | null
 
-const CURSORS: Record<GestureKind, string> = {
+/** The handles of a window have their own cursor, which follows its wall (see resizeCursor). */
+const CURSORS: Record<Exclude<GestureKind, 'resize-opening'>, string> = {
   pan: 'grabbing',
   move: 'grabbing',
   rotate: 'alias',
@@ -108,15 +109,13 @@ const CURSORS: Record<GestureKind, string> = {
   'move-wall': 'grabbing',
   'reshape-wall': 'move',
   'move-opening': 'grabbing',
-  'resize-opening': 'move',
 }
-const HOVER_CURSORS: Record<NonNullable<Hover>, string> = {
+const HOVER_CURSORS: Record<Exclude<NonNullable<Hover>, 'opening-handle'>, string> = {
   furniture: 'grab',
   wall: 'grab',
   opening: 'grab',
   'rotate-handle': 'alias',
   'wall-handle': 'move',
-  'opening-handle': 'move',
 }
 
 /** What stays within reach of the pointer while a building tool is active; the rest is built over. */
@@ -203,6 +202,11 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
   const [draft, setDraft] = useState<Wall | null>(null)
   const [ghost, setGhost] = useState<Opening | null>(null)
   const tool = useUiStore((s) => s.tool)
+  const openingId = useUiStore((s) => (s.selection?.kind === 'opening' ? s.selection.id : undefined))
+  const openingCursor = useLayoutStore((s) => {
+    const segment = selectHostSegments(s).get(selectOpening(openingId)(s)?.host ?? '')
+    return segment ? resizeCursor(segment) : 'default'
+  })
 
   const start = (next: Gesture, e: KonvaEventObject<PointerEvent>) => {
     gestureRef.current = next
@@ -376,7 +380,9 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
   }
 
   const idleCursor = tool === 'select' ? 'default' : 'crosshair'
-  const hoverCursor = hover && isGrabbable(hover, tool) ? HOVER_CURSORS[hover] : idleCursor
+  const cursorOver = (over: NonNullable<Hover>) => (over === 'opening-handle' ? openingCursor : HOVER_CURSORS[over])
+  const hoverCursor = hover && isGrabbable(hover, tool) ? cursorOver(hover) : idleCursor
+  const cursorDuring = (kind: GestureKind) => (kind === 'resize-opening' ? openingCursor : CURSORS[kind])
   return {
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: (e) => finish(e.evt.pointerId) },
     onLostPointerCapture: (e) => finish(e.pointerId),
@@ -388,6 +394,6 @@ export function usePlanInteractions(viewport: Viewport): PlanInteractions {
     // Escape goes back to the select tool, which gives up the wall being drawn.
     draftWall: draft && WALL_TOOL_TYPES[tool] === draft.type && wallLength(draft) >= 1 ? draft : null,
     ghostOpening: tool === 'window' ? ghost : null,
-    cursor: gesture ? CURSORS[gesture] : hoverCursor,
+    cursor: gesture ? cursorDuring(gesture) : hoverCursor,
   }
 }
